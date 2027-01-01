@@ -1,0 +1,53 @@
+{
+ "id": "com.mrp0tat00.timemover",
+ "name": "TimeMover",
+ "version": "1.0",
+ "author": "Mr-P0tat00",
+ "description": "Tác giả: Mr-P0tat00 — Di chuyển, co giãn và chỉnh đồng hồ màn hình khoá ở bất kỳ đâu trên màn hình.\n🇬🇧 EN: Move, scale, and adjust the Lock Screen clock anywhere on the screen.\n🇨🇳 ZH: 在屏幕任意位置移动、缩放和调整锁定屏幕时钟。",
+ "section": "Lock Screen",
+ "prefs": [
+  {
+   "key": "offsetX",
+   "title": "Lệch ngang (X)",
+   "kind": "slider",
+   "default": 0,
+   "min": -200,
+   "max": 200,
+   "step": 2
+  },
+  {
+   "key": "offsetY",
+   "title": "Lệch dọc (Y)",
+   "kind": "slider",
+   "default": 0,
+   "min": -150,
+   "max": 550,
+   "step": 2
+  },
+  {
+   "key": "scale",
+   "title": "Tỉ lệ đồng hồ (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 40,
+   "max": 160,
+   "step": 5
+  },
+  {
+   "key": "alpha",
+   "title": "Độ mờ (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 10,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "key": "moveComplications",
+   "title": "Di chuyển ngày & widget cùng nhau",
+   "kind": "switch",
+   "default": true
+  }
+ ],
+ "script": "const UIView = cls(\"UIView\");\nlet enabled = true;\n\nfunction getParams() {\n  return {\n    dx: Number(pref(\"offsetX\")) || 0,\n    dy: Number(pref(\"offsetY\")) || 0,\n    scale: (Number(pref(\"scale\")) || 100) / 100.0,\n    alpha: (Number(pref(\"alpha\")) || 100) / 100.0,\n    moveAll: pref(\"moveComplications\") !== false\n  };\n}\n\nfunction applyClockTransform(view) {\n  if (!view) return;\n  try {\n    if (!enabled) {\n      view.setAlpha_(1.0);\n      const layer = view.layer();\n      if (layer) layer.setValue_forKeyPath_(0, \"transform.translation.x\");\n      if (layer) layer.setValue_forKeyPath_(0, \"transform.translation.y\");\n      if (layer) layer.setValue_forKeyPath_(1.0, \"transform.scale\");\n      return;\n    }\n\n    const p = getParams();\n    view.setAlpha_(p.alpha);\n    const layer = view.layer();\n    if (layer) {\n      layer.setValue_forKeyPath_(p.dx, \"transform.translation.x\");\n      layer.setValue_forKeyPath_(p.dy, \"transform.translation.y\");\n      layer.setValue_forKeyPath_(p.scale, \"transform.scale\");\n    }\n  } catch (e) {}\n}\n\nfunction targetClassName() {\n  const moveAll = pref(\"moveComplications\") !== false;\n  if (moveAll) {\n    if (cls(\"CSProminentDisplayView\")) return \"CSProminentDisplayView\";\n    if (cls(\"SBFLockScreenDateView\")) return \"SBFLockScreenDateView\";\n  } else {\n    if (cls(\"CSProminentTimeView\")) return \"CSProminentTimeView\";\n    if (cls(\"SBFLockScreenDateView\")) return \"SBFLockScreenDateView\";\n  }\n  return null;\n}\n\nfunction refreshAll() {\n  const allTargets = [\"CSProminentDisplayView\", \"CSProminentTimeView\", \"SBFLockScreenDateView\"];\n  const activeName = targetClassName();\n\n  for (const name of allTargets) {\n    if (!cls(name)) continue;\n    for (const v of views(name)) {\n      if (enabled && name === activeName) {\n        applyClockTransform(v);\n      } else {\n        try {\n          v.setAlpha_(1.0);\n          const layer = v.layer();\n          if (layer) {\n            layer.setValue_forKeyPath_(0, \"transform.translation.x\");\n            layer.setValue_forKeyPath_(0, \"transform.translation.y\");\n            layer.setValue_forKeyPath_(1.0, \"transform.scale\");\n          }\n        } catch (e) {}\n      }\n    }\n  }\n}\n\nafter(1.0, () => {\n  const classesToHook = [\"CSProminentDisplayView\", \"CSProminentTimeView\", \"SBFLockScreenDateView\"];\n  for (const name of classesToHook) {\n    if (!cls(name)) continue;\n    hook(name, \"layoutSubviews\", (self, orig) => {\n      orig();\n      if (enabled && name === targetClassName()) {\n        applyClockTransform(self);\n      }\n    });\n  }\n  refreshAll();\n});\n\nonPrefs(refreshAll);\nonSwitch(on => { enabled = on; refreshAll(); });\nevery(3, refreshAll);\n"
+}
