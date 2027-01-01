@@ -1,0 +1,24 @@
+{
+ "id": "com.cyanide.locktimeout",
+ "name": "Lock Screen Timeout",
+ "version": "1.0.0",
+ "author": "Cyanide (ported to jinsb)",
+ "description": "Tác giả: Cyanide (ported to jinsb) — Kéo dài thời gian chờ tối thiểu của màn hình khoá trước khi màn hình mờ đi hoặc tắt. Cần respring để áp dụng.\n🇬🇧 EN: Extends the minimum Lock Screen idle time before the display dims or turns off. Respring to apply changes.\n🇨🇳 ZH: 延长锁定屏幕在变暗或关闭前的最短空闲时间。需 respring 生效。",
+ "section": "Lock Screen",
+ "prefs": [
+  {
+   "key": "seconds",
+   "title": "Idle timeout (seconds)",
+   "kind": "slider",
+   "default": 30,
+   "min": 5,
+   "max": 300,
+   "step": 5
+  },
+  {
+   "kind": "note",
+   "title": "Sets SBMinimumLockscreenIdleTime in SpringBoard defaults. Respring after changing."
+  }
+ ],
+ "script": "// Lock Screen Timeout - ported from Cyanide's darksword_tweaks.m.\n// Writes SBMinimumLockscreenIdleTime to com.apple.springboard NSUserDefaults.\n// Remembers the prior value so switching off restores or removes the key.\n\nconst KEY = \"SBMinimumLockscreenIdleTime\";\nlet enabled = true;\nlet captured = false;\nlet prevValue = null;\n\nfunction getDefaults() {\n  const d = cls(\"NSUserDefaults\");\n  return d ? d.standardUserDefaults() : null;\n}\n\nfunction apply(on) {\n  try {\n    const ud = getDefaults();\n    if (!ud) {\n      log(\"NSUserDefaults unavailable\");\n      return;\n    }\n    if (!captured) {\n      prevValue = ud.objectForKey_(KEY);\n      captured = true;\n    }\n    if (on) {\n      const secs = Math.max(1, Math.round(Number(pref(\"seconds\") || 30)));\n      ud.call(\"setDouble:forKey:\", secs, KEY);\n      ud.synchronize();\n      log(\"set \" + KEY + \"=\" + secs + \"s (respring to apply)\");\n    } else {\n      if (prevValue === null || prevValue === undefined) {\n        ud.removeObjectForKey_(KEY);\n      } else {\n        ud.call(\"setDouble:forKey:\", Number(prevValue), KEY);\n      }\n      ud.synchronize();\n      log(\"restored \" + KEY + \" (respring to apply)\");\n    }\n  } catch (e) {\n    log(\"failed: \" + e);\n  }\n}\n\napply(true);\nonPrefs(() => apply(enabled));\nonSwitch(on => { enabled = on; apply(on); });\n"
+}

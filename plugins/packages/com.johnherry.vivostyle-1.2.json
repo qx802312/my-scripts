@@ -1,0 +1,138 @@
+{
+ "id": "com.johnherry.vivostyle",
+ "name": "VivoStyle",
+ "version": "1.2",
+ "author": "John Herry",
+ "description": "Tác giả: John Herry — Nền màn hình khóa kiểu vivo OriginOS: nghiêng máy để chuyển ảnh (Flip Card) với hiệu ứng chuyển cảnh, hoặc video nền lặp.\n🇬🇧 EN: vivo OriginOS-style Lock Screen wallpaper: tilt the phone to flip through photos (Flip Card) with transition effects, or use a looping background video.\n🇨🇳 ZH: vivo OriginOS 风格锁屏壁纸：倾斜手机切换照片（Flip Card）带过渡效果，或循环播放背景视频。",
+ "section": "Lock Screen",
+ "prefs": [
+  {
+   "key": "enabled",
+   "title": "Bật VivoStyle",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "useLibrary",
+   "title": "Lấy ảnh từ thư viện ảnh (mới nhất)",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "libraryCount",
+   "title": "Số ảnh lấy từ thư viện ảnh",
+   "kind": "slider",
+   "default": 4,
+   "min": 1,
+   "max": 10,
+   "step": 1
+  },
+  {
+   "key": "image1",
+   "title": "Ảnh 1 (đường dẫn)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "image2",
+   "title": "Ảnh 2 (đường dẫn)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "image3",
+   "title": "Ảnh 3 (đường dẫn)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "image4",
+   "title": "Ảnh 4 (đường dẫn)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "imagesDir",
+   "title": "Hoặc thư mục ảnh (0.jpg, 1.jpg, …)",
+   "kind": "text",
+   "default": "/var/mobile/Library/VivoStyle/Images"
+  },
+  {
+   "key": "imageCount",
+   "title": "Số ảnh",
+   "kind": "slider",
+   "default": 4,
+   "min": 0,
+   "max": 12,
+   "step": 1
+  },
+  {
+   "key": "transition",
+   "title": "Kiểu chuyển cảnh",
+   "kind": "choice",
+   "options": [
+    "Cross-fade",
+    "Prism Lenticular",
+    "Frosted Glass",
+    "Depth"
+   ],
+   "default": "Cross-fade"
+  },
+  {
+   "key": "fill",
+   "title": "Ảnh phủ kín màn hình (Fill)",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "sensitivity",
+   "title": "Độ nhạy nghiêng",
+   "kind": "slider",
+   "default": 0.5,
+   "min": 0.0,
+   "max": 1.0,
+   "step": 0.05
+  },
+  {
+   "key": "parallax",
+   "title": "Parallax (chiều sâu)",
+   "kind": "slider",
+   "default": 0.6,
+   "min": 0.0,
+   "max": 1.0,
+   "step": 0.05
+  },
+  {
+   "key": "smoothing",
+   "title": "Độ mượt",
+   "kind": "slider",
+   "default": 0.5,
+   "min": 0.0,
+   "max": 1.0,
+   "step": 0.05
+  },
+  {
+   "key": "loop",
+   "title": "Vòng lại ở cuối",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "videoEnabled",
+   "title": "Dùng video nền thay ảnh",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "videoPath",
+   "title": "Đường dẫn video (.mov)",
+   "kind": "text",
+   "default": "/var/mobile/Library/VivoStyle/video.mov"
+  },
+  {
+   "kind": "note",
+   "title": "Bật 'Lấy ảnh từ thư viện ảnh' để tự động dùng N ảnh mới nhất trong Photos (không cần chọn). Nếu tắt, điền đường dẫn ở 'Ảnh 1..4' hoặc đặt 0.jpg, 1.jpg… vào thư mục ảnh. Nghiêng trái/phải ở màn hình khóa để chuyển ảnh."
+  }
+ ],
+ "script": "// VivoStyle for jinsb (iOS 26 / 27) — port of VivoStyle (Objective-C).\n// Gyroscope-driven \"Flip Card\" lock screen wallpaper, plus a looping video\n// wallpaper mode. Photos live in imagesDir as 0.jpg, 1.jpg, ... (png ok).\n\nconst DEFAULT_IMAGES_DIR = \"/var/mobile/Library/VivoStyle/Images\";\nconst DEFAULT_VIDEO_PATH = \"/var/mobile/Library/VivoStyle/video.mov\";\nconst MAX_TILT_DEG = 55.0;\nconst OVERSCAN = 60.0;\nconst GRATING_COLS = 14;\nconst FLEXIBLE_WH = 18;\nconst SLOT_KEYS = [\"image1\", \"image2\", \"image3\", \"image4\"];\n\nlet masterOn = true;\nlet anchorView = null;\nlet container = null;\nlet slides = [];\nlet foregrounds = [];\nlet glassView = null;\nlet lenticularMask = null;\nlet lenticularBar = null;\nlet videoPlayer = null;\nlet videoLooper = null;\nlet videoLayer = null;\nlet motionManager = null;\nlet motionTimerStop = null;\nlet currentBounds = [0, 0, 0, 0];\nlet hasSmoothed = false;\nlet smoothedPosition = 0;\nlet config = null;\n\nfunction can(obj, sel) {\n  try { return !!(obj && obj.respondsToSelector_(sel)); } catch (e) { return false; }\n}\n\nfunction clsName(obj) {\n  try { return String(obj.class() || \"\"); } catch (e) { return \"\"; }\n}\n\nfunction clamp(v, lo, hi, def) {\n  const n = Number(v);\n  if (!Number.isFinite(n)) return def;\n  return Math.max(lo, Math.min(hi, n));\n}\n\nfunction toList(value) {\n  if (!value) return [];\n  if (Array.isArray(value)) return value;\n  const out = [];\n  try {\n    const count = can(value, \"count\") ? Number(value.call(\"count\")) : 0;\n    for (let i = 0; i < count; i++) {\n      if (can(value, \"objectAtIndex:\")) {\n        const item = value.call(\"objectAtIndex:\", i);\n        if (item) out.push(item);\n      }\n    }\n  } catch (e) {}\n  return out;\n}\n\nfunction isActive() {\n  return masterOn && pref(\"enabled\") !== false;\n}\n\nfunction fileExists(path) {\n  try {\n    const fm = cls(\"NSFileManager\").defaultManager();\n    return !!fm.fileExistsAtPath_(path);\n  } catch (e) {\n    return false;\n  }\n}\n\nfunction boundsOf(obj) {\n  try {\n    const b = obj.bounds();\n    if (Array.isArray(b) && b.length >= 4) return [b[0], b[1], b[2], b[3]];\n  } catch (e) {}\n  return [0, 0, 0, 0];\n}\n\nfunction insetFrame(b, d) {\n  return [b[0] - d, b[1] - d, b[2] + 2 * d, b[3] + 2 * d];\n}\n\nfunction readConfig() {\n  const trans = String(pref(\"transition\") || \"Cross-fade\").toLowerCase();\n  let transition = 0;\n  if (trans.indexOf(\"lenticular\") >= 0) transition = 1;\n  else if (trans.indexOf(\"frost\") >= 0) transition = 2;\n  else if (trans.indexOf(\"depth\") >= 0) transition = 3;\n  return {\n    imagesDir: String(pref(\"imagesDir\") || DEFAULT_IMAGES_DIR),\n    imageCount: Math.round(clamp(pref(\"imageCount\"), 0, 12, 4)),\n    useLibrary: pref(\"useLibrary\") === true,\n    libraryCount: Math.round(clamp(pref(\"libraryCount\"), 1, 10, 4)),\n    videoEnabled: pref(\"videoEnabled\") === true,\n    videoPath: String(pref(\"videoPath\") || DEFAULT_VIDEO_PATH),\n    sensitivity: clamp(pref(\"sensitivity\"), 0, 1, 0.5),\n    parallax: clamp(pref(\"parallax\"), 0, 1, 0.6),\n    smoothing: clamp(pref(\"smoothing\"), 0, 1, 0.5),\n    loop: pref(\"loop\") === true,\n    fill: pref(\"fill\") === true,\n    transition: transition,\n  };\n}\n\nfunction findWallpaperWindow(fromView) {\n  try {\n    const win = can(fromView, \"window\") ? fromView.window() : null;\n    const scene = win && can(win, \"windowScene\") ? win.windowScene() : null;\n    if (!scene || !can(scene, \"windows\")) return null;\n    const list = toList(scene.windows());\n    let fallback = null;\n    for (const w of list) {\n      if (!w) continue;\n      const cn = clsName(w);\n      if (cn === \"_SBWallpaperSecureWindow\") return w;\n      if (cn.indexOf(\"Wallpaper\") >= 0) {\n        let lvl = 0;\n        try { lvl = Number(w.windowLevel()); } catch (e) {}\n        if (lvl < 0) fallback = w;\n      }\n    }\n    return fallback;\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction makeContainer(b) {\n  container = cls(\"UIView\").alloc().initWithFrame_(b);\n  container.setClipsToBounds_(true);\n  container.setUserInteractionEnabled_(false);\n  container.setBackgroundColor_(cls(\"UIColor\").blackColor());\n  container.setAutoresizingMask_(FLEXIBLE_WH);\n  currentBounds = b;\n}\n\nfunction attachContainer(wp, b) {\n  wp.addSubview_(container);\n  container.setFrame_(b);\n  wp.bringSubviewToFront_(container);\n}\n\nfunction makeSlide(img, b, fill) {\n  const slide = cls(\"UIView\").alloc().initWithFrame_(b);\n  slide.setClipsToBounds_(true);\n  slide.setBackgroundColor_(cls(\"UIColor\").blackColor());\n  slide.setUserInteractionEnabled_(false);\n\n  let fg = null;\n  if (fill) {\n    const iv = cls(\"UIImageView\").alloc().initWithImage_(img);\n    iv.setContentMode_(2);\n    iv.setClipsToBounds_(true);\n    iv.setFrame_(insetFrame(b, -OVERSCAN));\n    slide.addSubview_(iv);\n    fg = iv;\n  } else {\n    const bg = cls(\"UIImageView\").alloc().initWithImage_(img);\n    bg.setContentMode_(2);\n    bg.setClipsToBounds_(true);\n    bg.setFrame_(insetFrame(b, -OVERSCAN));\n    slide.addSubview_(bg);\n\n    try {\n      const effect = cls(\"UIBlurEffect\").effectWithStyle_(17);\n      const blur = cls(\"UIVisualEffectView\").alloc().initWithEffect_(effect);\n      blur.setFrame_(b);\n      blur.setUserInteractionEnabled_(false);\n      slide.addSubview_(blur);\n    } catch (e) {}\n\n    const fgv = cls(\"UIImageView\").alloc().initWithImage_(img);\n    fgv.setContentMode_(1);\n    fgv.setClipsToBounds_(false);\n    fgv.setFrame_(b);\n    slide.addSubview_(fgv);\n    fg = fgv;\n  }\n\n  return { slide: slide, fg: fg };\n}\n\nfunction findImagePath(dir, index) {\n  let p = dir + \"/\" + index + \".jpg\";\n  if (fileExists(p)) return p;\n  p = dir + \"/\" + index + \".png\";\n  if (fileExists(p)) return p;\n  return null;\n}\n\nfunction ensurePhotosFramework() {\n  if (cls(\"PHAsset\")) return true;\n  try {\n    const bundle = cls(\"NSBundle\").bundleWithPath_(\"/System/Library/Frameworks/Photos.framework\");\n    if (bundle) bundle.load();\n  } catch (e) {}\n  return !!cls(\"PHAsset\");\n}\n\nfunction collectLibraryImagePaths(count) {\n  const out = [];\n  if (!ensurePhotosFramework()) {\n    log(\"VivoStyle: không có Photos framework\");\n    return out;\n  }\n  try {\n    const opts = cls(\"PHFetchOptions\").alloc().init();\n    const sd = cls(\"NSSortDescriptor\").sortDescriptorWithKey_ascending_(\"creationDate\", false);\n    if (sd) opts.setSortDescriptors_([sd]);\n    const fetch = cls(\"PHAsset\").fetchAssetsWithMediaType_options_(1, opts);\n    if (!fetch) return out;\n    const total = Number(fetch.count());\n    if (!total) {\n      log(\"VivoStyle: thư viện ảnh trống hoặc chưa có quyền truy cập Photos\");\n      return out;\n    }\n    const lim = Math.min(count, total);\n    for (let i = 0; i < lim; i++) {\n      const asset = fetch.objectAtIndex_(i);\n      if (!asset) continue;\n      let resources = null;\n      try { resources = toList(cls(\"PHAssetResource\").assetResourcesForAsset_(asset)); } catch (e) {}\n      for (const r of resources) {\n        if (!r) continue;\n        let path = null;\n        try { path = String(r.valueForKey_(\"privateFileSystemPath\") || \"\"); } catch (e) {}\n        if (path && fileExists(path)) {\n          out.push(path);\n          break;\n        }\n      }\n    }\n  } catch (e) {\n    log(\"VivoStyle: lỗi đọc thư viện ảnh: \" + e);\n  }\n  return out;\n}\n\nfunction collectImagePaths() {\n  if (config.useLibrary) {\n    const lib = collectLibraryImagePaths(config.libraryCount);\n    if (lib.length) return lib;\n  }\n\n  const paths = [];\n  for (let i = 0; i < SLOT_KEYS.length; i++) {\n    const p = String(pref(SLOT_KEYS[i]) || \"\").trim();\n    if (!p) continue;\n    if (fileExists(p)) paths.push(p);\n    else log(\"VivoStyle: không tìm thấy ảnh \" + p);\n  }\n  if (paths.length) return paths;\n\n  for (let i = 0; i < config.imageCount; i++) {\n    const path = findImagePath(config.imagesDir, i);\n    if (!path) break;\n    paths.push(path);\n  }\n  return paths;\n}\n\nfunction buildPhotoWallpaper(wp, b) {\n  makeContainer(b);\n\n  const paths = collectImagePaths();\n  for (const path of paths) {\n    let img = null;\n    try { img = cls(\"UIImage\").imageWithContentsOfFile_(path); } catch (e) {}\n    if (!img) continue;\n    const parts = makeSlide(img, b, config.fill);\n    parts.slide.setAlpha_(slides.length === 0 ? 1.0 : 0.0);\n    container.addSubview_(parts.slide);\n    slides.push(parts.slide);\n    foregrounds.push(parts.fg);\n  }\n\n  if (!slides.length) {\n    log(\"VivoStyle: không tìm thấy ảnh (điền đường dẫn ở 'Ảnh 1..4' hoặc đặt ảnh vào \" + config.imagesDir + \")\");\n    teardown();\n    return;\n  }\n\n  attachContainer(wp, b);\n  startMotion();\n  log(\"VivoStyle: \" + slides.length + \" ảnh | chuyển cảnh \" + config.transition);\n}\n\nfunction buildVideoWallpaper(wp, b) {\n  if (!fileExists(config.videoPath)) {\n    log(\"VivoStyle: không có video \" + config.videoPath);\n    return;\n  }\n  makeContainer(b);\n  try {\n    const url = cls(\"NSURL\").fileURLWithPath_(config.videoPath);\n    const item = cls(\"AVPlayerItem\").playerItemWithURL_(url);\n    videoPlayer = cls(\"AVQueuePlayer\").queuePlayerWithItems_([]);\n    videoPlayer.setMuted_(true);\n    videoLooper = cls(\"AVPlayerLooper\").playerLooperWithPlayer_templateItem_(videoPlayer, item);\n    videoLayer = cls(\"AVPlayerLayer\").playerLayerWithPlayer_(videoPlayer);\n    videoLayer.setFrame_([0, 0, b[2], b[3]]);\n    videoLayer.setVideoGravity_(config.fill ? \"AVLayerVideoGravityResizeAspectFill\" : \"AVLayerVideoGravityResizeAspect\");\n    container.layer().addSublayer_(videoLayer);\n    attachContainer(wp, b);\n    videoPlayer.play();\n    log(\"VivoStyle: video \" + config.videoPath);\n  } catch (e) {\n    log(\"VivoStyle: video error \" + e);\n    teardown();\n  }\n}\n\nfunction ensureMotion() {\n  if (motionManager) return true;\n  if (!cls(\"CMMotionManager\")) {\n    try {\n      const bundle = cls(\"NSBundle\").bundleWithPath_(\"/System/Library/Frameworks/CoreMotion.framework\");\n      if (bundle) bundle.load();\n    } catch (e) {}\n  }\n  const mcls = cls(\"CMMotionManager\");\n  if (!mcls) {\n    log(\"VivoStyle: CMMotionManager không khả dụng\");\n    return false;\n  }\n  try {\n    motionManager = mcls.alloc().init();\n    if (can(motionManager, \"isDeviceMotionAvailable\") && !motionManager.isDeviceMotionAvailable()) {\n      log(\"VivoStyle: device motion không khả dụng\");\n      motionManager = null;\n      return false;\n    }\n    motionManager.setDeviceMotionUpdateInterval_(1 / 60);\n    motionManager.startDeviceMotionUpdates();\n    return true;\n  } catch (e) {\n    log(\"VivoStyle: motion error \" + e);\n    motionManager = null;\n    return false;\n  }\n}\n\nfunction startMotion() {\n  if (!slides.length) return;\n  if (!ensureMotion()) return;\n  if (motionTimerStop) return;\n  motionTimerStop = every(0.033, () => tickMotion());\n}\n\nfunction stopMotion() {\n  if (motionTimerStop) {\n    try { motionTimerStop(); } catch (e) {}\n    motionTimerStop = null;\n  }\n  if (motionManager) {\n    try { motionManager.stopDeviceMotionUpdates(); } catch (e) {}\n  }\n}\n\nfunction tickMotion() {\n  if (!isActive() || !motionManager || !slides.length) return;\n  let md = null;\n  try { md = motionManager.deviceMotion(); } catch (e) { return; }\n  if (!md) return;\n  let g = null;\n  try { g = md.gravity(); } catch (e) { return; }\n  if (!g || g.length < 2) return;\n  updateForGravity(Number(g[0]) || 0, Number(g[1]) || 0);\n}\n\nfunction parallax(fg, gx, gy) {\n  if (!fg) return;\n  const maxOffset = OVERSCAN * 0.7 * config.parallax;\n  let tx = -gx * maxOffset;\n  let ty = -(gy + 1.0) * maxOffset;\n  const lim = OVERSCAN - 2.0;\n  tx = Math.max(-lim, Math.min(lim, tx));\n  ty = Math.max(-lim, Math.min(lim, ty));\n  fg.setTransform_([1, 0, 0, 1, tx, ty]);\n}\n\nfunction renderFade(lower, upper, frac, gx, gy) {\n  const fade = frac * frac * (3.0 - 2.0 * frac);\n  slides[lower].setAlpha_(1.0);\n  slides[upper].setAlpha_(upper === lower ? 1.0 : fade);\n  parallax(foregrounds[lower], gx, gy);\n  if (upper !== lower) parallax(foregrounds[upper], gx, gy);\n}\n\nfunction renderLenticular(lower, upper, frac, gx, gy) {\n  slides[lower].setAlpha_(1.0);\n  parallax(foregrounds[lower], gx, gy);\n  if (upper === lower) return;\n\n  const up = slides[upper];\n  up.setAlpha_(1.0);\n  parallax(foregrounds[upper], gx, gy);\n\n  const w = currentBounds[2], h = currentBounds[3];\n  const cell = w / GRATING_COLS;\n  if (!lenticularMask) {\n    lenticularMask = cls(\"CAReplicatorLayer\").layer();\n    lenticularBar = cls(\"CALayer\").layer();\n    lenticularBar.setBackgroundColor_(cls(\"UIColor\").whiteColor().CGColor());\n    lenticularBar.setAnchorPoint_([0, 0]);\n    lenticularMask.addSublayer_(lenticularBar);\n  }\n  cls(\"CATransaction\").begin();\n  cls(\"CATransaction\").setDisableActions_(true);\n  lenticularMask.setFrame_([0, 0, w, h]);\n  lenticularMask.setInstanceCount_(GRATING_COLS);\n  lenticularMask.setInstanceTransform_([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, cell, 0, 0, 1]);\n  const bw = Math.max(0.5, cell * frac);\n  lenticularBar.setFrame_([(cell - bw) * 0.5, 0, bw, h]);\n  cls(\"CATransaction\").commit();\n  up.layer().setMask_(lenticularMask);\n}\n\nfunction renderFrosted(lower, upper, frac, gx, gy) {\n  const fade = frac * frac * (3.0 - 2.0 * frac);\n  slides[lower].setAlpha_(1.0);\n  slides[upper].setAlpha_(upper === lower ? 1.0 : fade);\n  parallax(foregrounds[lower], gx, gy);\n  if (upper !== lower) parallax(foregrounds[upper], gx, gy);\n\n  if (!glassView) {\n    const effect = cls(\"UIBlurEffect\").effectWithStyle_(8);\n    glassView = cls(\"UIVisualEffectView\").alloc().initWithEffect_(effect);\n    glassView.setUserInteractionEnabled_(false);\n    glassView.setFrame_([0, 0, currentBounds[2], currentBounds[3]]);\n    container.addSubview_(glassView);\n  }\n  const mid = 1.0 - Math.abs(2.0 * frac - 1.0);\n  glassView.setAlpha_(mid * 0.97);\n}\n\nfunction renderDepth(lower, upper, frac, gx, gy) {\n  const fade = frac * frac * (3.0 - 2.0 * frac);\n  const lo = slides[lower];\n  lo.setAlpha_(1.0);\n  lo.setTransform_([1 - 0.06 * frac, 0, 0, 1 - 0.06 * frac, 0, 0]);\n  parallax(foregrounds[lower], gx, gy);\n  if (upper !== lower) {\n    const up = slides[upper];\n    up.setAlpha_(fade);\n    const us = 0.92 + 0.08 * frac;\n    up.setTransform_([us, 0, 0, us, 0, 0]);\n    parallax(foregrounds[upper], gx, gy);\n  }\n}\n\nfunction updateForGravity(gx, gy) {\n  const n = slides.length;\n  if (n === 0) return;\n  if (n === 1) {\n    parallax(foregrounds[0], gx, gy);\n    return;\n  }\n\n  const tiltDeg = MAX_TILT_DEG * (1.0 - 0.6 * config.sensitivity);\n  let halfSpan = Math.sin(tiltDeg * Math.PI / 180.0);\n  if (halfSpan < 0.05) halfSpan = 0.05;\n\n  let norm = gx / halfSpan;\n  if (norm < -1) norm = -1;\n  if (norm > 1) norm = 1;\n\n  const target = (norm + 1.0) * 0.5 * (n - 1);\n  const alpha = 0.4 - 0.32 * config.smoothing;\n  if (!hasSmoothed) {\n    smoothedPosition = target;\n    hasSmoothed = true;\n  } else {\n    smoothedPosition += (target - smoothedPosition) * alpha;\n  }\n\n  const pos = smoothedPosition;\n  let lower = Math.floor(pos);\n  if (lower < 0) lower = 0;\n  if (lower > n - 1) lower = n - 1;\n  const upper = Math.min(lower + 1, n - 1);\n  let frac = pos - lower;\n  if (frac < 0) frac = 0;\n  if (frac > 1) frac = 1;\n\n  for (let i = 0; i < n; i++) {\n    slides[i].setAlpha_(0.0);\n    slides[i].setTransform_([1, 0, 0, 1, 0, 0]);\n    slides[i].layer().setMask_(null);\n  }\n  if (glassView) glassView.setAlpha_(0.0);\n\n  switch (config.transition) {\n    case 1: renderLenticular(lower, upper, frac, gx, gy); break;\n    case 2: renderFrosted(lower, upper, frac, gx, gy); break;\n    case 3: renderDepth(lower, upper, frac, gx, gy); break;\n    default: renderFade(lower, upper, frac, gx, gy); break;\n  }\n\n  if (can(container, \"bringSubviewToFront:\")) {\n    try {\n      container.bringSubviewToFront_(slides[lower]);\n      if (upper !== lower) container.bringSubviewToFront_(slides[upper]);\n      if (glassView && Number(glassView.alpha()) > 0.001) container.bringSubviewToFront_(glassView);\n    } catch (e) {}\n  }\n}\n\nfunction teardown() {\n  stopMotion();\n  if (videoPlayer) {\n    try { videoPlayer.pause(); } catch (e) {}\n  }\n  if (container && can(container, \"removeFromSuperview\")) {\n    try { container.removeFromSuperview(); } catch (e) {}\n  }\n  container = null;\n  slides = [];\n  foregrounds = [];\n  glassView = null;\n  lenticularMask = null;\n  lenticularBar = null;\n  videoPlayer = null;\n  videoLooper = null;\n  videoLayer = null;\n  hasSmoothed = false;\n  smoothedPosition = 0;\n}\n\nfunction apply(anchor) {\n  if (anchor) anchorView = anchor;\n  teardown();\n  if (!isActive()) return;\n  if (!anchorView) return;\n\n  config = readConfig();\n\n  const wp = findWallpaperWindow(anchorView);\n  if (!wp) {\n    log(\"VivoStyle: không tìm thấy wallpaper window\");\n    return;\n  }\n  const b = boundsOf(wp);\n  if (b[2] < 10 || b[3] < 10) return;\n\n  if (config.videoEnabled) buildVideoWallpaper(wp, b);\n  else buildPhotoWallpaper(wp, b);\n}\n\nfunction applyFromController(vc) {\n  let v = null;\n  try { v = vc.view(); } catch (e) {}\n  apply(v);\n}\n\nif (cls(\"CSCoverSheetViewController\")) {\n  hook(\"CSCoverSheetViewController\", \"viewWillAppear:\", (self, orig, animated) => {\n    orig(animated);\n    after(0.05, () => applyFromController(self));\n  });\n  hook(\"CSCoverSheetViewController\", \"viewDidAppear:\", (self, orig, animated) => {\n    orig(animated);\n    after(0.05, () => applyFromController(self));\n  });\n  hook(\"CSCoverSheetViewController\", \"viewDidDisappear:\", (self, orig, animated) => {\n    orig(animated);\n    stopMotion();\n    if (videoPlayer) {\n      try { videoPlayer.pause(); } catch (e) {}\n    }\n  });\n} else {\n  log(\"VivoStyle: không có CSCoverSheetViewController\");\n}\n\nonSwitch(on => {\n  masterOn = on;\n  if (on) apply(null);\n  else teardown();\n});\n\nonPrefs(() => {\n  if (isActive()) apply(null);\n  else teardown();\n});\n\nafter(0.5, () => {\n  if (isActive() && anchorView) apply(null);\n});\n\nlog(\"VivoStyle v1.0 đã tải.\");\n"
+}

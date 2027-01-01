@@ -1,0 +1,69 @@
+{
+ "id": "com.johnherry.cameraclick",
+ "name": "CameraClick",
+ "version": "1.3",
+ "author": "John Herry",
+ "description": "Tác giả: John Herry — Một, hai, ba lần bấm nút Camera Control mỗi lần chạy một hành động: Action Button, Đèn pin, Chế độ im lặng, Camera Control hoặc mở app theo bundle.\n🇬🇧 EN: One, two or three presses of the Camera Control button each run an action: Action Button, Flashlight, Silent Mode, Camera Control or open an app.\n🇨🇳 ZH: 按下 Camera Control 按钮 1、2、3 次分别执行动作：Action Button、手电筒、静音模式、Camera Control 或按 bundle 打开应用。",
+ "section": "Camera Control",
+ "prefs": [
+  {
+   "key": "enabled",
+   "title": "Bật CameraClick",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "click1",
+   "title": "Bấm 1 lần",
+   "kind": "choice",
+   "options": [
+    "Nothing",
+    "Action Button",
+    "Flashlight",
+    "Silent Mode",
+    "Camera Control",
+    "Open App"
+   ],
+   "default": "Action Button"
+  },
+  {
+   "key": "click2",
+   "title": "Bấm 2 lần",
+   "kind": "choice",
+   "options": [
+    "Nothing",
+    "Action Button",
+    "Flashlight",
+    "Silent Mode",
+    "Camera Control",
+    "Open App"
+   ],
+   "default": "Nothing"
+  },
+  {
+   "key": "click3",
+   "title": "Bấm 3 lần",
+   "kind": "choice",
+   "options": [
+    "Nothing",
+    "Action Button",
+    "Flashlight",
+    "Silent Mode",
+    "Camera Control",
+    "Open App"
+   ],
+   "default": "Nothing"
+  },
+  {
+   "key": "appBundle",
+   "title": "Bundle app cho 'Open App' (vd: com.apple.Preferences)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "kind": "note",
+   "title": "Khi bật, iOS sẽ không tự mở app khi bấm Camera Control — các hành động do tweak chạy. Nếu gán cho nhiều lần bấm, một lần bấm sẽ chờ 0.35 giây. Hành động vẫn chạy khi màn hình khóa hoặc tắt màn hình. Chọn 'Open App' và nhập bundle id ở ô trên để mở app tuỳ ý."
+  }
+ ],
+ "script": "// CameraClick v1.2 for jinsb (iOS 26 / 27) — port of elixss/CameraClick.\n// One, two and three clicks of the Camera Control button each run their own\n// action (Action Button, Flashlight, Silent Mode, Camera Control, Open App).\n//\n// Press detection is event-driven: we register an NSNotificationCenter\n// observer for SBCaptureHardwareButtonPressNotification using a plain UIView\n// as the target (selector: setExclusiveTouch:) and hook that rare selector.\n// No hot method is hooked and no polling runs.\n\nconst PRESS_NOTIFICATION = \"SBCaptureHardwareButtonPressNotification\";\nconst OBSERVER_SELECTOR = \"setExclusiveTouch:\";\nconst NEVER = 1000;\nconst CLICK_WINDOW = 0.35;\n\nlet masterOn = true;\nlet clickCount = 0;\nlet clickGeneration = 0;\nlet pendingFireGen = -1;\nlet savedClickValue = null;\nlet observerView = null;\nlet observerKey = \"\";\nlet observing = false;\n\nfunction can(obj, sel) {\n  try { return !!(obj && obj.respondsToSelector_(sel)); } catch (e) { return false; }\n}\n\nfunction isActive() {\n  return masterOn && pref(\"enabled\") !== false;\n}\n\nfunction numOf(v) {\n  if (v === null || v === undefined) return 0;\n  if (typeof v === \"number\") return v;\n  try { if (can(v, \"integerValue\")) return Number(v.integerValue()); } catch (e) {}\n  try { return Number(String(v)); } catch (e) {}\n  return 0;\n}\n\nfunction getApp() {\n  try { return cls(\"UIApplication\").sharedApplication(); } catch (e) { return null; }\n}\n\nfunction getCoordinator() {\n  try {\n    const app = getApp();\n    if (app && can(app, \"appIntentsCoordinator\")) return app.appIntentsCoordinator();\n  } catch (e) {}\n  return null;\n}\n\nfunction getCaptureButton() {\n  try {\n    const app = getApp();\n    if (app) return app.valueForKey_(\"captureHardwareButton\");\n  } catch (e) {}\n  return null;\n}\n\nfunction actionIndexForClick(n) {\n  let key = null;\n  if (n === 1) key = \"click1\";\n  else if (n === 2) key = \"click2\";\n  else if (n === 3) key = \"click3\";\n  if (!key) return 0;\n  const s = String(pref(key) || \"Nothing\").toLowerCase();\n  if (s.indexOf(\"action\") >= 0) return 1;\n  if (s.indexOf(\"flash\") >= 0) return 2;\n  if (s.indexOf(\"silent\") >= 0) return 3;\n  if (s.indexOf(\"camera\") >= 0) return 4;\n  if (s.indexOf(\"open\") >= 0) return 5;\n  return 0;\n}\n\nfunction lastAssignedClick() {\n  if (actionIndexForClick(3)) return 3;\n  if (actionIndexForClick(2)) return 2;\n  if (actionIndexForClick(1)) return 1;\n  return 0;\n}\n\nfunction doActionButton() {\n  try {\n    const app = getApp();\n    const button = app ? app.valueForKey_(\"actionHardwareButton\") : null;\n    if (!button) { log(\"CameraClick: không có Action Button\"); return; }\n    const active = button.valueForKey_(\"buttonActiveAssertion\");\n    if (active) {\n      try { button.performActionsForButtonUp_(0); } catch (e) {}\n    }\n    button.performActionsForButtonDown_(0);\n    button.performActionsForButtonLongPress_(0);\n    after(1.0, () => {\n      try { button.performActionsForButtonUp_(0); } catch (e) {}\n    });\n  } catch (e) {\n    log(\"CameraClick: Action Button lỗi \" + e);\n  }\n}\n\nfunction doFlashlight() {\n  const coordinator = getCoordinator();\n  const manager = coordinator ? coordinator.valueForKey_(\"flashlightActivityManager\") : null;\n  if (!manager) { log(\"CameraClick: không có flashlightActivityManager\"); return; }\n  try {\n    manager.flashlightActivityElementRequestsTogglingFlashlight_(null);\n  } catch (e) {\n    try { manager.flashlightActivityElementRequestsTogglingFlashlight(); } catch (e2) {\n      log(\"CameraClick: Flashlight lỗi \" + e2);\n    }\n  }\n}\n\nfunction doSilentMode() {\n  const coordinator = getCoordinator();\n  const ringer = coordinator ? coordinator.valueForKey_(\"ringerControl\") : null;\n  if (!ringer) { log(\"CameraClick: không có ringerControl\"); return; }\n  try {\n    const muted = numOf(ringer.valueForKey_(\"ringerMuted\")) !== 0;\n    ringer.setRingerMuted_withFeedback_reason_clientType_(!muted, 1, \"Camera Control\", 1);\n  } catch (e) {\n    log(\"CameraClick: Silent Mode lỗi \" + e);\n  }\n}\n\nfunction doCamera() {\n  const button = getCaptureButton();\n  if (!button) { log(\"CameraClick: không có captureHardwareButton\"); return; }\n  let screenOn = true;\n  try {\n    const on = getApp().valueForKeyPath_(\"captureHardwareButton.captureButtonWindowScene.backlightController.screenIsOn\");\n    screenOn = numOf(on) !== 0;\n  } catch (e) {}\n\n  let bundle = null;\n  try {\n    bundle = getApp().valueForKeyPath_(\"captureHardwareButton.configurationCoordinator.associatedAppBundleIdentifier\");\n  } catch (e) {}\n  let bundleId = bundle ? String(bundle) : \"\";\n  if (!bundleId || bundleId === \"null\") bundleId = \"com.apple.camera\";\n\n  try {\n    button.simulateClickActivationLaunchForBundleIdentifier_completion_(bundleId, null);\n  } catch (e) {\n    log(\"CameraClick: Camera Control lỗi \" + e);\n    return;\n  }\n  if (!screenOn) {\n    after(0.5, () => {\n      try { button.simulateClickActivationLaunchForBundleIdentifier_completion_(bundleId, null); } catch (e) {}\n    });\n  }\n}\n\nfunction doOpenApp() {\n  const bundle = String(pref(\"appBundle\") || \"\").trim();\n  if (!bundle) { log(\"CameraClick: chưa nhập bundle app (appBundle)\"); return; }\n  try {\n    const ws = cls(\"LSApplicationWorkspace\");\n    if (ws && can(ws, \"defaultWorkspace\")) {\n      const workspace = ws.defaultWorkspace();\n      if (workspace && can(workspace, \"openApplicationWithBundleID:\")) {\n        workspace.openApplicationWithBundleID_(bundle);\n        return;\n      }\n    }\n  } catch (e) {}\n  try {\n    const ctrlCls = cls(\"SBApplicationController\");\n    const ctrl = ctrlCls ? ctrlCls.sharedInstance() : null;\n    const app = ctrl && can(ctrl, \"applicationWithBundleIdentifier:\") ? ctrl.applicationWithBundleIdentifier_(bundle) : null;\n    if (app && can(app, \"launch\")) app.launch();\n    else if (app && can(app, \"open\")) app.open();\n    else log(\"CameraClick: không mở được app \" + bundle);\n  } catch (e) {\n    log(\"CameraClick: mở app lỗi \" + e);\n  }\n}\n\nfunction doAction(which) {\n  switch (which) {\n    case 1: doActionButton(); break;\n    case 2: doFlashlight(); break;\n    case 3: doSilentMode(); break;\n    case 4: doCamera(); break;\n    case 5: doOpenApp(); break;\n  }\n}\n\nfunction fireClicks() {\n  const n = clickCount;\n  clickCount = 0;\n  clickGeneration++;\n  const which = actionIndexForClick(n);\n  if (which) doAction(which);\n}\n\nfunction handlePress() {\n  if (!isActive()) return;\n\n  const button = getCaptureButton();\n  let click = 0;\n  let remain = 0;\n  if (button) {\n    try { click = numOf(button.valueForKey_(\"clickCountToActivateApp\")); } catch (e) {}\n    try { remain = numOf(button.valueForKey_(\"remainingClicksDownToActivateApp\")); } catch (e) {}\n  }\n\n  if (click !== remain) clickCount++;\n\n  try {\n    if (button) {\n      if (savedClickValue === null) savedClickValue = click;\n      const never = cls(\"NSNumber\").numberWithInt_(NEVER);\n      button.setValue_forKey_(never, \"clickCountToActivateApp\");\n    }\n  } catch (e) {}\n\n  const last = lastAssignedClick();\n  log(\"CameraClick: bấm \" + clickCount + \" lần (click=\" + click + \", remain=\" + remain + \", last=\" + last + \")\");\n  if (last === 0) return;\n\n  const gen = ++clickGeneration;\n  if (clickCount >= last) {\n    fireClicks();\n  } else {\n    fireDelayed(gen);\n  }\n}\n\nfunction fireDelayed(gen) {\n  pendingFireGen = gen;\n  try {\n    if (observerView) {\n      const timer = cls(\"NSTimer\").timerWithTimeInterval_target_selector_userInfo_repeats_(\n        CLICK_WINDOW, observerView, OBSERVER_SELECTOR, null, false);\n      if (timer) {\n        cls(\"NSRunLoop\").mainRunLoop().addTimer_forMode_(timer, \"kCFRunLoopCommonModes\");\n        return;\n      }\n    }\n  } catch (e) {}\n  after(CLICK_WINDOW, () => {\n    if (gen === clickGeneration && pendingFireGen === gen) {\n      pendingFireGen = -1;\n      fireClicks();\n    }\n  });\n}\n\nfunction restoreCounter() {\n  if (savedClickValue === null) return;\n  try {\n    const button = getCaptureButton();\n    if (button) {\n      button.setValue_forKey_(cls(\"NSNumber\").numberWithInt_(savedClickValue), \"clickCountToActivateApp\");\n    }\n  } catch (e) {}\n  savedClickValue = null;\n}\n\nfunction startObserving() {\n  if (observing) return;\n  try {\n    const center = cls(\"NSNotificationCenter\").defaultCenter();\n    observerView = cls(\"UIView\").alloc().init();\n    observerKey = String(observerView.description());\n    center.addObserver_selector_name_object_(observerView, OBSERVER_SELECTOR, PRESS_NOTIFICATION, null);\n    observing = true;\n    log(\"CameraClick: đã nghe nút Camera Control\");\n  } catch (e) {\n    log(\"CameraClick: không đăng ký được observer: \" + e);\n  }\n}\n\nhook(\"UIView\", OBSERVER_SELECTOR, (self, orig, flag) => {\n  if (observerKey) {\n    let key = \"\";\n    try { key = String(self.description()); } catch (e) {}\n    if (key === observerKey) {\n      let cn = \"\";\n      try { cn = String(flag.class()); } catch (e) {}\n      if (cn.indexOf(\"Notification\") >= 0) {\n        if (isActive()) {\n          try { handlePress(); } catch (e) {}\n        }\n        return;\n      }\n      if (pendingFireGen >= 0 && pendingFireGen === clickGeneration) {\n        pendingFireGen = -1;\n        if (isActive()) {\n          try { fireClicks(); } catch (e) {}\n        }\n      }\n      return;\n    }\n  }\n  return orig(flag);\n});\n\nonSwitch(on => {\n  masterOn = on;\n  if (on) {\n    startObserving();\n  } else {\n    restoreCounter();\n    clickCount = 0;\n    clickGeneration++;\n  }\n});\n\nonPrefs(() => {\n  clickCount = 0;\n  clickGeneration++;\n});\n\nstartObserving();\nlog(\"CameraClick v1.3 đã tải.\");\n"
+}

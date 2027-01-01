@@ -1,0 +1,10 @@
+{
+ "id": "com.johndie.nocameraswipe",
+ "name": "No Camera Swipe",
+ "version": "1.0.0",
+ "author": "Jond_ie",
+ "description": "Tác giả: Jond_ie — Chặn thao tác vuốt màn hình khoá mở camera. Nút camera vẫn hoạt động.\n🇬🇧 EN: Stops the Lock Screen swipe from opening the camera. The camera button still works.\n🇨🇳 ZH: 阻止锁定屏幕滑动打开相机。相机按钮仍然有效。",
+ "section": "Lock Screen",
+ "prefs": [],
+ "script": "// No Camera Swipe for jinsb, iOS 27: a swipe on the Lock Screen no longer opens the camera.\n//\n// iOS can block the swipe itself: the Lock Screen asks cameraSwipeBlocked whenever a finger would move it towards the\n// camera. The camera button does not ask, so it still works.\nconst VERSION = \"1.0.0\";\nconst block = always(\"CSCoverSheetView\", \"cameraSwipeBlocked\", 1);\nonSwitch(value => block(!!value));\nafter(1, () => log(\"No Camera Swipe\", VERSION, \"ready\"));\n"
+}
