@@ -1,0 +1,103 @@
+{
+ "id": "fr.perso.horloge",
+ "name": "Horloge FR",
+ "version": "1.1.1",
+ "author": "YV5B0",
+ "description": "Tác giả: YV5B0 — Ngày, giờ và pin bằng tiếng Pháp trên màn hình khoá. Lấy cảm hứng từ Lunajin (Skylo).\n🇬🇧 EN: Date, time and battery in French on the Lock Screen. Inspired by Lunajin (Skylo).\n🇨🇳 ZH: 锁定屏幕上的法语日期、时间和电池。灵感来自 Lunajin (Skylo)。",
+ "section": "Lock Screen",
+ "prefs": [
+  {
+   "key": "position",
+   "title": "Alignement",
+   "kind": "choice",
+   "default": "Gauche",
+   "options": [
+    "Gauche",
+    "Centre",
+    "Droite"
+   ]
+  },
+  {
+   "key": "voirDate",
+   "title": "Hiện ngày",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "voirBatterie",
+   "title": "Hiện pin",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "batterieCentree",
+   "title": "Căn giữa pin dưới giờ",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "tailleHeure",
+   "title": "Cỡ giờ",
+   "kind": "slider",
+   "default": 72,
+   "min": 40,
+   "max": 110,
+   "step": 1
+  },
+  {
+   "key": "tailleTexte",
+   "title": "Cỡ ngày và pin",
+   "kind": "slider",
+   "default": 22,
+   "min": 12,
+   "max": 34,
+   "step": 1
+  },
+  {
+   "key": "haut",
+   "title": "Lệch dọc",
+   "kind": "slider",
+   "default": 0,
+   "min": -40,
+   "max": 200,
+   "step": 1
+  },
+  {
+   "key": "marge",
+   "title": "Lề hai bên",
+   "kind": "slider",
+   "default": 24,
+   "min": 0,
+   "max": 80,
+   "step": 1
+  },
+  {
+   "key": "opacite",
+   "title": "Opacité (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 10,
+   "max": 100,
+   "step": 1
+  },
+  {
+   "key": "couleur",
+   "title": "Màu (hex)",
+   "kind": "text",
+   "default": "FFFFFF"
+  },
+  {
+   "kind": "note",
+   "title": "Les widgets liés à l'horloge d'origine sont masqués avec elle."
+  },
+  {
+   "kind": "note",
+   "title": "Ne pas activer en même temps que Lunajin."
+  },
+  {
+   "kind": "note",
+   "title": "Par YV5B0 · Twitter/X : @YV5B0"
+  }
+ ],
+ "script": "// Horloge FR : date, heure et batterie en français sur l'écran verrouillé.\nconst CLASSE = \"SBFLockScreenDateView\";\nconst TAG = 730200;            // le bloc ; ses trois lignes portent TAG+1, TAG+2, TAG+3\nlet actif = true, enCours = false, dernierTexte = \"\", derniereMinute = 0;\n\nconst nombre = cle => Number(pref(cle)) || 0;\nconst minuteActuelle = () => Math.floor(Date.now() / 60000);\n\n// ---- textes ----\nconst JOURS = [\"Dimanche\", \"Lundi\", \"Mardi\", \"Mercredi\", \"Jeudi\", \"Vendredi\", \"Samedi\"];\nconst MOIS = [\"janvier\", \"février\", \"mars\", \"avril\", \"mai\", \"juin\", \"juillet\", \"août\", \"septembre\", \"octobre\", \"novembre\", \"décembre\"];\nfunction texteDate(d) {\n  const j = d.getDate();\n  return JOURS[d.getDay()] + \" \" + (j === 1 ? \"1er\" : j) + \" \" + MOIS[d.getMonth()];\n}\nconst texteHeure = d => String(d.getHours()).padStart(2, \"0\") + \":\" + String(d.getMinutes()).padStart(2, \"0\");\nfunction texteBatterie() {\n  const appareil = cls(\"UIDevice\").currentDevice();\n  appareil.setBatteryMonitoringEnabled_(true);\n  const niveau = appareil.batteryLevel(), etat = appareil.batteryState();\n  if (niveau < 0) return \"\";\n  const mot = etat === 3 ? \"Chargée\" : etat === 2 ? \"En charge\" : \"Batterie\";\n  return mot + \" \" + Math.round(niveau * 100) + \" %\";\n}\nfunction lignes() {\n  const d = new Date();\n  return [pref(\"voirDate\") ? texteDate(d) : \"\", texteHeure(d), pref(\"voirBatterie\") ? texteBatterie() : \"\"];\n}\n\n// ---- vues ----\nfunction creerPile(hote) {\n  const pile = cls(\"UIView\").alloc().init();\n  pile.setTag_(TAG);\n  pile.setUserInteractionEnabled_(false);\n  for (let i = 1; i <= 3; i++) {\n    const ligne = cls(\"UILabel\").alloc().init();\n    ligne.setTag_(TAG + i);\n    ligne.setAdjustsFontSizeToFitWidth_(true);\n    pile.addSubview_(ligne);\n  }\n  whenGone(pile, \"removeFromSuperview\", 0);   // si jinsb se ferme, l'horloge d'iOS revient\n  hote.addSubview_(pile);\n  return pile;\n}\nfunction masquerOriginal(hote, masquer) {\n  for (const vue of hote.subviews()) {\n    if (vue.tag() === TAG || vue.isHidden() === masquer) continue;\n    if (masquer) whenGone(vue, \"setHidden:\", 0);\n    vue.setHidden_(masquer);\n  }\n}\nfunction teinte(alpha) {\n  const code = String(pref(\"couleur\") || \"\").replace(\"#\", \"\").trim();\n  const v = /^[0-9a-f]{6}$/i.test(code) ? parseInt(code, 16) : 0xffffff;\n  return cls(\"UIColor\").call(\"colorWithRed:green:blue:alpha:\", ((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255, alpha);\n}\nfunction placer(hote, pile, textes) {\n  const parent = hote.superview(), cadre = hote.frame();\n  const largeur = parent ? parent.bounds()[2] : hote.bounds()[2];\n  const fenetre = hote.window(), encoche = Math.max(20, fenetre ? fenetre.safeAreaInsets()[0] : 47);\n  const marge = nombre(\"marge\");\n  let hauteur = 0;\n  textes.forEach((t, i) => { if (t) hauteur += Math.ceil(nombre(i === 1 ? \"tailleHeure\" : \"tailleTexte\") * 1.25); });\n  const voulu = [marge - (parent ? cadre[0] : 0), Math.max(0, encoche + 20 - cadre[1]) + nombre(\"haut\"), Math.max(80, largeur - 2 * marge), hauteur];\n  const actuel = pile.frame();\n  if (!voulu.some((v, i) => Math.abs(v - actuel[i]) > 0.5)) return false;\n  pile.setFrame_(voulu);\n  return true;\n}\nfunction remplir(pile, textes) {\n  const alignement = Math.max(0, [\"Gauche\", \"Centre\", \"Droite\"].indexOf(pref(\"position\")));\n  const alpha = nombre(\"opacite\") / 100, largeur = pile.bounds()[2];\n  let y = 0, centreHeure = largeur / 2;\n  textes.forEach((texte, i) => {\n    const ligne = pile.viewWithTag_(TAG + 1 + i), heure = i === 1;\n    ligne.setText_(texte);\n    ligne.setHidden_(!texte);\n    ligne.setTextAlignment_(alignement);\n    ligne.setFont_(cls(\"UIFont\").call(\"systemFontOfSize:weight:\", nombre(heure ? \"tailleHeure\" : \"tailleTexte\"), heure ? 0.4 : 0.23));\n    ligne.setTextColor_(teinte(heure ? alpha : alpha * 0.75));\n    if (!texte) return;\n    // chaque ligne a la largeur exacte de son texte, pour connaître le milieu de l'heure\n    const l = Math.min(largeur, Math.ceil(ligne.intrinsicContentSize()[0]) + 1);\n    const h = Math.ceil(nombre(heure ? \"tailleHeure\" : \"tailleTexte\") * 1.25);\n    let x = (largeur - l) * alignement / 2;\n    if (heure) centreHeure = x + l / 2;\n    if (i === 2 && pref(\"batterieCentree\")) x = Math.min(Math.max(0, centreHeure - l / 2), largeur - l);\n    ligne.setFrame_([x, y, l, h]);\n    y += h;\n  });\n}\nfunction suivreFondu(hote, pile) { pile.setAlpha_(hote.timeAlpha()); }\n\nfunction afficher(hote, textes, toutRefaire) {\n  let pile = hote.viewWithTag_(TAG);\n  const neuve = !pile;\n  if (neuve) pile = creerPile(hote);\n  const deplacee = placer(hote, pile, textes);\n  if (neuve || toutRefaire || deplacee) remplir(pile, textes);\n  masquerOriginal(hote, true);\n  suivreFondu(hote, pile);\n}\nfunction toutAfficher() {\n  if (!actif) return;\n  const textes = lignes();\n  dernierTexte = JSON.stringify(textes); derniereMinute = minuteActuelle();\n  for (const hote of views(CLASSE)) afficher(hote, textes, true);\n}\nfunction toutRetirer() {\n  for (const hote of views(CLASSE)) {\n    const pile = hote.viewWithTag_(TAG);\n    if (pile) pile.removeFromSuperview();\n    masquerOriginal(hote, false);\n  }\n}\n\n// ---- branchements ----\nhook(CLASSE, \"layoutSubviews\", (hote, orig) => {\n  orig();\n  if (!actif || enCours) return;\n  enCours = true;\n  try {\n    const change = !dernierTexte || derniereMinute !== minuteActuelle();\n    if (change) { dernierTexte = JSON.stringify(lignes()); derniereMinute = minuteActuelle(); }\n    afficher(hote, JSON.parse(dernierTexte), change);\n  } finally { enCours = false; }\n});\nhook(CLASSE, \"_updateLabelAlpha\", (hote, orig) => {   // fondu quand les notifications passent dessus\n  orig();\n  const pile = actif && hote.viewWithTag_(TAG);\n  if (pile) suivreFondu(hote, pile);\n});\nonPrefs(toutAfficher);\nonSwitch(etat => { actif = etat; etat ? toutAfficher() : toutRetirer(); });\nevery(5, () => { if (actif && JSON.stringify(lignes()) !== dernierTexte) toutAfficher(); });\ntoutAfficher();\nlog(\"Horloge FR : horloges trouvées\", views(CLASSE).length);\n"
+}

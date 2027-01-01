@@ -1,0 +1,48 @@
+{
+ "id": "fr.perso.heuredate",
+ "name": "Heure et Date FR",
+ "version": "1.0.1",
+ "author": "YV5B0",
+ "description": "Tác giả: YV5B0 — Ngày bằng tiếng Pháp dưới giờ ở thanh trạng thái, cỡ chữ cố định giữa các app. Thay thế 2nd và 2nd Clock Fix.\n🇬🇧 EN: French date under the time in the status bar, fixed size across apps. Replaces 2nd and 2nd Clock Fix.\n🇨🇳 ZH: 状态栏时间下方的法语日期，字号在应用间保持一致。取代 2nd 和 2nd Clock Fix。",
+ "section": "Status Bar",
+ "prefs": [
+  {
+   "key": "format",
+   "title": "Định dạng ngày",
+   "kind": "choice",
+   "default": "jeu. 31 déc.",
+   "options": [
+    "jeu. 31 déc.",
+    "jeu. 31/12",
+    "31/12/2026"
+   ]
+  },
+  {
+   "key": "tailleHeure",
+   "title": "Cỡ giờ",
+   "kind": "slider",
+   "default": 15,
+   "min": 8,
+   "max": 20,
+   "step": 0.5
+  },
+  {
+   "key": "tailleDate",
+   "title": "Cỡ ngày",
+   "kind": "slider",
+   "default": 9,
+   "min": 5,
+   "max": 14,
+   "step": 0.5
+  },
+  {
+   "kind": "note",
+   "title": "Désactivez 2nd et 2nd Clock Fix : ce tweak remplace les deux."
+  },
+  {
+   "kind": "note",
+   "title": "Par YV5B0 · Twitter/X : @YV5B0"
+  }
+ ],
+ "script": "// Heure et Date FR : la date en français sous l'heure, dans la barre d'état, à taille constante.\nlet actif = true;\nconst deja = {};\nfunction noter(message) { if (!deja[message]) { deja[message] = true; log(\"Heure et Date FR :\", message); } }\nconst limite = (v, min, max, defaut) => Math.min(max, Math.max(min, Number(v) || defaut));\n\n// ======== heure et date ========\nconst TEXTE = \"STUIStatusBarStringView\";\nconst JOURS = [\"dim.\", \"lun.\", \"mar.\", \"mer.\", \"jeu.\", \"ven.\", \"sam.\"];\nconst MOIS = [\"janv.\", \"févr.\", \"mars\", \"avr.\", \"mai\", \"juin\", \"juil.\", \"août\", \"sept.\", \"oct.\", \"nov.\", \"déc.\"];\nconst deux = n => String(n).padStart(2, \"0\");\nlet interne = false, minute = -1;\nconst heureActive = () => actif;\nconst minuteActuelle = () => Math.floor(Date.now() / 60000);\n\nconst estHeure = t => typeof t === \"string\" && /^\\d{1,2}[:.]\\d{2}(\\s?[AP]\\.?M\\.?)?$/i.test(t.trim());\nconst estNotre = t => typeof t === \"string\" && /^\\d{2}:\\d{2}\\n/.test(t);\n\nfunction textes() {\n  const d = new Date(), jour = JOURS[d.getDay()], j = d.getDate(), m = d.getMonth();\n  const date = {\n    \"jeu. 31/12\": jour + \" \" + deux(j) + \"/\" + deux(m + 1),\n    \"31/12/2026\": deux(j) + \"/\" + deux(m + 1) + \"/\" + d.getFullYear()\n  }[pref(\"format\")] || jour + \" \" + (j === 1 ? \"1er\" : j) + \" \" + MOIS[m];\n  return [deux(d.getHours()) + \":\" + deux(d.getMinutes()), date];\n}\n// Tout ce que le tweak écrit lui-même passe par ici : les crochets laissent alors faire iOS.\nfunction enInterne(action) {\n  const avant = interne;\n  interne = true;\n  try { return action(); } finally { interne = avant; }\n}\nfunction poserHeure(vue) {\n  const [heure, date] = textes(), police = cls(\"UIFont\");\n  const texte = cls(\"NSMutableAttributedString\").alloc().initWithString_(heure + \"\\n\" + date);\n  const mettre = (taille, graisse, debut, longueur) =>\n    texte.call(\"addAttribute:value:range:\", \"NSFont\", police.call(\"systemFontOfSize:weight:\", taille, graisse), [debut, longueur]);\n  mettre(limite(pref(\"tailleHeure\"), 8, 20, 15), 0.3, 0, heure.length);\n  mettre(limite(pref(\"tailleDate\"), 5, 14, 9), 0.23, heure.length + 1, date.length);\n  enInterne(() => {\n    vue.setNumberOfLines_(2);\n    vue.setTextAlignment_(1);\n    vue.setAttributedText_(texte);\n  });\n}\nfunction rendreHeure(vue) {\n  enInterne(() => {\n    vue.setNumberOfLines_(1);\n    vue.setFont_(cls(\"UIFont\").call(\"systemFontOfSize:weight:\", 17, 0.3));\n    vue.setText_(textes()[0]);\n  });\n}\nfunction toutesLesHeures() {\n  minute = minuteActuelle();\n  for (const vue of views(TEXTE)) {\n    const t = vue.text();\n    if (heureActive()) { if (estHeure(t) || estNotre(t)) poserHeure(vue); }\n    else if (estNotre(t)) rendreHeure(vue);\n  }\n}\nhook(TEXTE, \"setText:\", (vue, orig, t) => {\n  if (!interne && heureActive() && estHeure(t)) { poserHeure(vue); return; }\n  if (!interne && vue.numberOfLines() === 2 && !estNotre(t)) enInterne(() => vue.setNumberOfLines_(1));\n  orig();\n});\nhook(TEXTE, \"setAttributedText:\", (vue, orig, t) => {\n  if (!interne && heureActive() && t && estHeure(t.string())) { poserHeure(vue); return; }\n  orig();\n});\n// iOS remet sa grande police en changeant d'application : on garde ses couleurs, puis on repose nos tailles.\nhook(TEXTE, \"applyStyleAttributes:\", (vue, orig) => {\n  if (!heureActive() || !estNotre(vue.text())) { orig(); return; }\n  enInterne(orig);\n  poserHeure(vue);\n});\nhook(TEXTE, \"setFont:\", (vue, orig) => {\n  if (!interne && heureActive() && estNotre(vue.text())) return;\n  orig();\n});\n\n// ======== branchements ========\nfunction tout() {\n  for (const cle of Object.keys(deja)) delete deja[cle];\n  try { toutesLesHeures(); } catch (e) { noter(\"heure : \" + e); }\n}\nonPrefs(tout);\nonSwitch(etat => { actif = etat; tout(); });\nevery(5, () => {\n  if (heureActive() && minute !== minuteActuelle()) toutesLesHeures();\n});\ntout();\n"
+}

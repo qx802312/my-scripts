@@ -1,0 +1,39 @@
+{
+ "id": "com.nightvibes33.noisland",
+ "name": "NoIslandActivities 🏝️",
+ "version": "1.0.5",
+ "author": "ZYN",
+ "description": "Tác giả: ZYN — Tắt Live Activities và pop-up mở rộng của Dynamic Island trên iOS 27 cho tới lần respring sau.\n🇬🇧 EN: Disables Dynamic Island Live Activities and expanding Island pop-ups on iOS 27 until the next respring.\n🇨🇳 ZH: 在 iOS 27 上禁用 Dynamic Island 的 Live Activities 和展开弹窗，直到下次 respring。",
+ "section": "System",
+ "prefs": [
+  {
+   "key": "hideWindow",
+   "title": "Ẩn cửa sổ Dynamic Island (khuyên dùng)",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "hideContainer",
+   "title": "Ẩn viên thuốc Dynamic Island & Live Activities",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "hideCurtain",
+   "title": "Ẩn màn che cảm biến màu đen",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "restoreOnSwitchOff",
+   "title": "Khôi phục ngay khi tắt",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "kind": "note",
+   "title": "Disables Dynamic Island activities & pop-ups in SpringBoard memory only. Respring to restore normal behavior."
+  }
+ ],
+ "script": "// NoIsland 1.0.2 - hides the Dynamic Island windows, layers, pill, and curtain on iOS 27.0.1\n// until the next respring. Omits whenGone() intentionally so closing jinsb keeps it hidden.\n\nconst CONTAINER_CLASSES = [\n  \"SBSystemApertureContainerView\",\n  \"SBSystemApertureView\",\n  \"_SBSystemApertureGainMapView\"\n];\n\nconst CURTAIN_CLASSES = [\n  \"_SBSystemApertureMagiciansCurtainView\",\n  \"SBSystemApertureMagiciansCurtainView\"\n];\n\nconst WINDOW_CLASSES = [\n  \"SBSystemApertureWindow\",\n  \"SBSystemApertureCurtainWindow\"\n];\n\nlet active = true;\nlet loggedOnce = false;\n\nfunction hideViewHard(view, hide) {\n  if (!view) return;\n  try { view.setHidden_(hide); } catch (e) {}\n  try { view.setAlpha_(hide ? 0.0 : 1.0); } catch (e) {}\n  try {\n    const layer = view.layer();\n    if (layer) {\n      layer.setHidden_(hide);\n      layer.setOpacity_(hide ? 0.0 : 1.0);\n    }\n  } catch (e) {}\n}\n\nfunction hideTree(root, hide, depth) {\n  if (!root || depth > 4) return;\n  hideViewHard(root, hide);\n  try {\n    const subs = root.subviews();\n    if (!subs) return;\n    for (const s of subs) hideTree(s, hide, depth + 1);\n  } catch (e) {}\n}\n\nfunction apply(on) {\n  const hideWindow = on && !!pref(\"hideWindow\");\n  const hideContainer = on && !!pref(\"hideContainer\");\n  const hideCurtain = on && !!pref(\"hideCurtain\");\n  const allowRestore = !!pref(\"restoreOnSwitchOff\");\n\n  if (!on && !allowRestore) return;\n\n  let hitContainers = 0;\n  let hitCurtains = 0;\n  let hitWindows = 0;\n\n  for (const name of WINDOW_CLASSES) {\n    if (!cls(name)) continue;\n    for (const w of views(name)) {\n      hitWindows++;\n      if (!loggedOnce) {\n        let subNames = [];\n        try {\n          for (const s of (w.subviews() || [])) subNames.push(String(s.class()));\n        } catch (e) {}\n        try {\n          log(\"[NoIsland] win\", String(w.class()), \"frame:\", w.frame(), \"hidden:\", w.isHidden(), \"subs:\", subNames.join(\",\"));\n        } catch (e) {}\n      }\n      if (hideWindow || (!on && allowRestore)) {\n        hideTree(w, hideWindow, 0);\n        try { w.setUserInteractionEnabled_(!hideWindow); } catch (e) {}\n        try {\n          const rvc = w.rootViewController();\n          if (rvc && rvc.view()) hideTree(rvc.view(), hideWindow, 0);\n        } catch (e) {}\n      }\n    }\n  }\n\n  for (const name of CONTAINER_CLASSES) {\n    if (!cls(name)) continue;\n    for (const v of views(name)) {\n      hitContainers++;\n      hideViewHard(v, hideContainer);\n    }\n  }\n\n  for (const name of CURTAIN_CLASSES) {\n    if (!cls(name)) continue;\n    for (const v of views(name)) {\n      hitCurtains++;\n      hideViewHard(v, hideCurtain);\n    }\n  }\n\n  if (!loggedOnce) {\n    loggedOnce = true;\n    log(\"[NoIsland] 1.0.2\", device.model, \"iOS\", device.system,\n        \"windows:\", hitWindows, \"containers:\", hitContainers, \"curtains:\", hitCurtains,\n        \"hideWindow:\", hideWindow);\n  }\n}\n\nfunction installGuardHooks() {\n  for (const name of WINDOW_CLASSES) {\n    if (!cls(name)) continue;\n    hook(name, \"setHidden:\", (self, orig, hidden) => {\n      if (active && !!pref(\"hideWindow\")) { orig(true); return; }\n      orig(hidden);\n    });\n    hook(name, \"setAlpha:\", (self, orig, alpha) => {\n      if (active && !!pref(\"hideWindow\")) { orig(0.0); return; }\n      orig(alpha);\n    });\n  }\n\n  for (const name of CONTAINER_CLASSES) {\n    if (!cls(name)) continue;\n    hook(name, \"setHidden:\", (self, orig, hidden) => {\n      if (active && (!!pref(\"hideContainer\") || !!pref(\"hideWindow\"))) { orig(true); return; }\n      orig(hidden);\n    });\n    hook(name, \"setAlpha:\", (self, orig, alpha) => {\n      if (active && (!!pref(\"hideContainer\") || !!pref(\"hideWindow\"))) { orig(0.0); return; }\n      orig(alpha);\n    });\n  }\n\n  for (const name of CURTAIN_CLASSES) {\n    if (!cls(name)) continue;\n    hook(name, \"setHidden:\", (self, orig, hidden) => {\n      if (active && (!!pref(\"hideCurtain\") || !!pref(\"hideWindow\"))) { orig(true); return; }\n      orig(hidden);\n    });\n    hook(name, \"setAlpha:\", (self, orig, alpha) => {\n      if (active && (!!pref(\"hideCurtain\") || !!pref(\"hideWindow\"))) { orig(0.0); return; }\n      orig(alpha);\n    });\n  }\n}\n\ninstallGuardHooks();\napply(active);\n\nonPrefs(() => apply(active));\nonSwitch(state => {\n  active = state;\n  apply(active);\n});\n\n// Re-apply every 2s in case SpringBoard rebuilds aperture layers on unlock/Live Activity\nevery(2, () => {\n  if (active) apply(true);\n});\n"
+}
