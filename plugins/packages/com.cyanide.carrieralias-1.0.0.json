@@ -1,0 +1,39 @@
+{
+ "id": "com.cyanide.carrieralias",
+ "name": "Carrier Alias",
+ "version": "1.0.0",
+ "author": "Cyanide (ported to jinsb)",
+ "description": "Tác giả: Cyanide (ported to jinsb) — Đổi tên nhà mạng trên thanh trạng thái bằng bảng StatusBarImages của chính SpringBoard. Hỗ trợ 2 SIM / eSIM.\n🇬🇧 EN: Renames your carrier text in the status bar using SpringBoard's own StatusBarImages table. Supports dual SIM / eSIM.\n🇨🇳 ZH: 使用 SpringBoard 自己的 StatusBarImages 表更改状态栏运营商名称。支持双 SIM / eSIM。",
+ "section": "Status Bar",
+ "prefs": [
+  {
+   "key": "carrier1",
+   "title": "Slot 1 real carrier (blank = auto)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "alias1",
+   "title": "Slot 1 custom name",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "carrier2",
+   "title": "Slot 2 real carrier (optional)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "alias2",
+   "title": "Slot 2 custom name (optional)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "kind": "note",
+   "title": "Leave Slot 1 real carrier blank to rename the currently active carrier on SIM 1. Switch off to restore real names."
+  }
+ ],
+ "script": "// Carrier Alias - ported from Cyanide's carrier_alias.m.\n// Appends user alias rules to STTelephonySubscriptionContext.statusBarImages,\n// pauses setStatusBarImages: while active so eSIM swaps retain the rules, and\n// triggers operatorNameChanged:name: on STTelephonyStateProvider.\n\nlet enabled = true;\nlet freezeSetterTurn = null;\nconst originalImagesBySlot = {};\n\nfunction can(obj, sel) {\n  try { return !!(obj && obj.respondsToSelector_(sel)); } catch (e) { return false; }\n}\n\nfunction norm(s) {\n  return String(s || \"\").replace(/\\s+/g, \"\").toLowerCase();\n}\n\nfunction getTarget() {\n  try {\n    const tmCls = cls(\"SBTelephonyManager\");\n    if (!tmCls || !can(tmCls, \"sharedTelephonyManager\")) return null;\n    const tm = tmCls.sharedTelephonyManager();\n    const provider = can(tm, \"telephonyStateProvider\") ? tm.telephonyStateProvider() : null;\n    if (!provider || !can(provider, \"operatorNameChanged:name:\") || !can(provider, \"operatorBundleChange:\")) {\n      return null;\n    }\n    const contexts = [];\n    for (let i = 1; i <= 2; i++) {\n      let ctx = null;\n      try { ctx = provider.call(\"valueForKey:\", \"_slot\" + i + \"SubscriptionContext\"); } catch (e) {}\n      if (ctx && can(ctx, \"statusBarImages\") && can(ctx, \"setStatusBarImages:\") && can(ctx, \"cachedCTOperatorName\")) {\n        contexts.push({ slot: i, ctx });\n      }\n    }\n    return contexts.length ? { provider, contexts } : null;\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction setFreeze(on) {\n  if (!on && !freezeSetterTurn) return;\n  if (!freezeSetterTurn) {\n    freezeSetterTurn = always(\"STTelephonySubscriptionContext\", \"setStatusBarImages:\", 0);\n  }\n  if (freezeSetterTurn) freezeSetterTurn(on);\n}\n\nfunction refreshProvider(target, reloadBundle) {\n  const slotCls = cls(\"CTXPCServiceSubscriptionContext\");\n  if (!slotCls || !can(slotCls, \"contextWithSlot:\")) return;\n  for (const { slot, ctx } of target.contexts) {\n    try {\n      const sub = slotCls.call(\"contextWithSlot:\", slot);\n      if (!sub) continue;\n      if (reloadBundle) target.provider.call(\"operatorBundleChange:\", sub);\n      const name = ctx.cachedCTOperatorName();\n      if (name) target.provider.call(\"operatorNameChanged:name:\", sub, name);\n    } catch (e) {}\n  }\n}\n\nfunction buildRules(target) {\n  const rules = [];\n  const seenNative = new Set();\n\n  for (const { slot, ctx } of target.contexts) {\n    try {\n      const imgs = ctx.statusBarImages();\n      if (!(slot in originalImagesBySlot)) {\n        originalImagesBySlot[slot] = Array.isArray(imgs) ? imgs.slice() : [];\n      }\n      for (const item of (Array.isArray(imgs) ? imgs : [])) {\n        if (!item || item.CyanideAlias) continue;\n        const c = String(item.CarrierName || \"\");\n        const s = String(item.StatusBarCarrierName || \"\");\n        const k = norm(c);\n        if (!c || !s || seenNative.has(k)) continue;\n        seenNative.add(k);\n        const apm = item.AllowPrefixMatching;\n        const prefix = apm === true || apm === 1 || String(apm || \"\").toLowerCase() === \"1\" || String(apm || \"\").toLowerCase() === \"true\";\n        rules.push({\n          CarrierName: c,\n          StatusBarCarrierName: s,\n          AllowPrefixMatching: prefix ? \"1\" : \"0\",\n        });\n      }\n    } catch (e) {}\n  }\n\n  const slot1Alias = String(pref(\"alias1\") || \"\").trim();\n  const slot1Carrier = String(pref(\"carrier1\") || \"\").trim();\n  const slot2Alias = String(pref(\"alias2\") || \"\").trim();\n  const slot2Carrier = String(pref(\"carrier2\") || \"\").trim();\n\n  const userPairs = [];\n  if (slot1Alias) {\n    const c1 = slot1Carrier || (() => {\n      const first = target.contexts.find(x => x.slot === 1) || target.contexts[0];\n      try { return String(first.ctx.cachedCTOperatorName() || \"\").trim(); } catch (e) { return \"\"; }\n    })();\n    if (c1) userPairs.push([c1, slot1Alias]);\n  }\n  if (slot2Alias) {\n    const c2 = slot2Carrier || (() => {\n      const second = target.contexts.find(x => x.slot === 2);\n      try { return second ? String(second.ctx.cachedCTOperatorName() || \"\").trim() : \"\"; } catch (e) { return \"\"; }\n    })();\n    if (c2) userPairs.push([c2, slot2Alias]);\n  }\n\n  for (const [carrier, shown] of userPairs) {\n    rules.push({\n      CarrierName: carrier,\n      StatusBarCarrierName: shown,\n      AllowPrefixMatching: \"0\",\n      CyanideAlias: \"1\",\n    });\n  }\n  return { rules, userCount: userPairs.length };\n}\n\nfunction apply(on) {\n  const target = getTarget();\n  if (!target) {\n    log(\"STTelephonyStateProvider not available on this build\");\n    return;\n  }\n\n  setFreeze(false);\n  if (!on) {\n    for (const { slot, ctx } of target.contexts) {\n      try { ctx.call(\"setStatusBarImages:\", originalImagesBySlot[slot] || null); } catch (e) {}\n    }\n    refreshProvider(target, true);\n    log(\"restored real carrier names\");\n    return;\n  }\n\n  const { rules, userCount } = buildRules(target);\n  if (!userCount) {\n    const names = target.contexts.map(x => {\n      try { return String(x.ctx.cachedCTOperatorName() || \"\"); } catch (e) { return \"\"; }\n    }).filter(Boolean);\n    log(\"no alias configured yet; detected carrier(s): \" + (names.join(\", \") || \"none\"));\n    return;\n  }\n\n  for (const { ctx } of target.contexts) {\n    try { ctx.call(\"setStatusBarImages:\", rules); } catch (e) {}\n  }\n  setFreeze(true);\n  refreshProvider(target, false);\n  log(\"applied \" + userCount + \" carrier alias rule(s)\");\n}\n\napply(true);\nonPrefs(() => apply(enabled));\nonSwitch(on => { enabled = on; apply(on); });\n"
+}

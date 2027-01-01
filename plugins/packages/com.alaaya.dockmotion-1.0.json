@@ -1,0 +1,51 @@
+{
+ "id": "com.alaaya.dockmotion",
+ "name": "DockMotion",
+ "version": "1.0",
+ "author": "Alaaaya",
+ "description": "Tác giả: Alaaaya — Dock chuyển động nhẹ: nhún (lên xuống), đập (phình nhẹ) hoặc lắc (nghiêng). Chỉ dùng Core Animation trên layer của dock.\n🇬🇧 EN: The dock moves a little: bob (up and down), pulse (grows a bit) or wobble (tilts). Core Animation on the dock's layer only; nothing is saved, so a respring clears it.\n🇨🇳 ZH: Dock 轻微运动：上下弹动、轻微放大或倾斜。只对 Dock 图层使用 Core Animation。",
+ "section": "Dock",
+ "prefs": [
+  {
+   "key": "enabled",
+   "title": "Turn on",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "motion",
+   "title": "Motion",
+   "kind": "choice",
+   "default": "bob",
+   "options": [
+    "bob",
+    "pulse",
+    "wobble",
+    "off"
+   ]
+  },
+  {
+   "key": "duration",
+   "title": "Duration (seconds)",
+   "kind": "slider",
+   "default": 0.9,
+   "min": 0.4,
+   "max": 2.0,
+   "step": 0.1
+  },
+  {
+   "key": "amplitude",
+   "title": "Amplitude",
+   "kind": "slider",
+   "default": 8,
+   "min": 1,
+   "max": 14,
+   "step": 1
+  },
+  {
+   "kind": "note",
+   "title": "bob: amplitude is points (1–14). pulse: grows by amplitude/100. wobble: tilts by amplitude/100 radians."
+  }
+ ],
+ "script": "// DockMotion - the dock moves a little: bob (up and down), pulse (grows a bit) or wobble (tilts).\n// Core Animation on the dock view's layer only. Nothing is written to the dock, so a respring or a reboot\n// clears it (worst case a respring, never a boot loop).\nconst KEY = \"alaaya.dockmotion\";\n\n// The dock view of a bar iPhone is SBDockView; the two-display iPhone and the iPad use the floating dock.\nfunction docks() {\n  const out = [];\n  for (const name of [\"SBDockView\", \"SBFloatingDockView\"]) {\n    try { for (const v of views(name)) out.push(v); } catch (e) { log(\"DockMotion: views\", name, e); }\n  }\n  return out;\n}\n\nfunction clearDock(dock) {\n  try { dock.layer().removeAnimationForKey_(KEY); } catch (e) {}\n}\n\nfunction addDock(dock, motion, duration, amplitude) {\n  try {\n    const layer = dock.layer();\n    if (layer.animationForKey_(KEY)) return;                        // already moving\n    let keyPath = \"transform.translation.y\", from = 0, to = -amplitude;\n    if (motion === \"pulse\") { keyPath = \"transform.scale\"; from = 1.0; to = 1.0 + amplitude / 100.0; }\n    else if (motion === \"wobble\") { keyPath = \"transform.rotation.z\"; from = -amplitude / 100.0; to = amplitude / 100.0; }\n    const anim = cls(\"CABasicAnimation\").animationWithKeyPath_(keyPath);\n    anim.setDuration_(duration);\n    anim.setFromValue_(from);\n    anim.setToValue_(to);\n    anim.setAutoreverses_(true);\n    anim.setRepeatCount_(1e9);\n    anim.setTimingFunction_(cls(\"CAMediaTimingFunction\").functionWithName_(\"easeInEaseOut\"));\n    layer.addAnimation_forKey_(anim, KEY);\n    log(\"DockMotion:\", motion, \"duration\", duration, \"amplitude\", amplitude, \"on\", String(dock.class()));\n  } catch (e) { log(\"DockMotion: add\", e); }\n}\n\nfunction apply() {\n  const on = !!pref(\"enabled\");\n  const motion = String(pref(\"motion\"));\n  const duration = Number(pref(\"duration\"));\n  const amplitude = Number(pref(\"amplitude\"));\n  for (const dock of docks()) {\n    if (!on || motion === \"off\") clearDock(dock);\n    else addDock(dock, motion, duration, amplitude);\n  }\n}\n\nlet active = true;\napply();\nonPrefs(apply);\nonSwitch(state => { active = state; apply(); });\nevery(2, () => { if (active) apply(); });      // a dock that was made later\n"
+}

@@ -1,0 +1,17 @@
+{
+ "id": "com.cyanide.hidehomebar",
+ "name": "Hide Home Bar",
+ "version": "1.0.0",
+ "author": "Cyanide (ported to jinsb)",
+ "description": "Tác giả: Cyanide (ported to jinsb) — Ẩn thanh home bar (thanh vuốt) trên màn hình khoá và trong app.\n🇬🇧 EN: Ẩn thanh home bar (thanh vuốt) trên màn hình khoá và trong app.\n🇨🇳 ZH: 隐藏锁定屏幕和应用内的 home bar。",
+ "section": "SpringBoard",
+ "prefs": [
+  {
+   "key": "enabled",
+   "title": "Ẩn thanh home bar",
+   "kind": "switch",
+   "default": true
+  }
+ ],
+ "script": "// Hide Home Bar — ported from Cyanide-terminus (hide_home_bar.m).\n// Zeroes the home bar's height through MTLumaDodgePillSettings and refreshes\n// the Lock Screen's home affordance. Restores the stock heights on off.\n\nlet masterOn = true;\n\nfunction can(obj, sel) {\n  try { return !!(obj && obj.respondsToSelector_(sel)); } catch (e) { return false; }\n}\n\nfunction isActive() {\n  return masterOn && pref(\"enabled\") !== false;\n}\n\nfunction settings() {\n  try {\n    const c = cls(\"MTLumaDodgePillSettings\");\n    if (!c || !can(c, \"sharedInstance\")) return null;\n    return c.sharedInstance();\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction refreshLockScreen() {\n  try {\n    const mgrCls = cls(\"SBLockScreenManager\");\n    const mgr = mgrCls && can(mgrCls, \"sharedInstanceIfExists\") ? mgrCls.sharedInstanceIfExists() : null;\n    if (!mgr) return;\n    const sheet = can(mgr, \"coverSheetViewController\") ? mgr.coverSheetViewController() : null;\n    const container = sheet ? sheet.valueForKey_(\"_teachableMomentsContainerViewController\") : null;\n    const controller = container && can(container, \"homeAffordanceViewController\") ? container.homeAffordanceViewController() : null;\n    if (controller && can(controller, \"_layoutHomeAffordance\")) controller._layoutHomeAffordance();\n  } catch (e) {}\n}\n\nfunction readSaved() {\n  try {\n    const arr = cls(\"NSUserDefaults\").standardUserDefaults().arrayForKey_(\"HideHomeBarStockHeights\");\n    if (Array.isArray(arr) && arr.length === 2) return { phone: Number(arr[0]), pad: Number(arr[1]) };\n  } catch (e) {}\n  return null;\n}\n\nfunction apply(on) {\n  const s = settings();\n  if (!s) {\n    log(\"HideHomeBar: không có MTLumaDodgePillSettings\");\n    return;\n  }\n  try {\n    if (on) {\n      const phone = Number(s.phoneHeight());\n      const pad = Number(s.padHeight());\n      if (phone > 0 && pad > 0) {\n        cls(\"NSUserDefaults\").standardUserDefaults().setObject_forKey_([phone, pad], \"HideHomeBarStockHeights\");\n      }\n      s.setPhoneHeight_(0.0);\n      s.setPadHeight_(0.0);\n      refreshLockScreen();\n      log(\"HideHomeBar: đã ẩn (\" + phone + \" / \" + pad + \" → 0)\");\n    } else {\n      const vals = readSaved();\n      if (vals) {\n        s.setPhoneHeight_(vals.phone);\n        s.setPadHeight_(vals.pad);\n      }\n      refreshLockScreen();\n      log(\"HideHomeBar: đã khôi phục\");\n    }\n  } catch (e) {\n    log(\"HideHomeBar lỗi \" + e);\n  }\n}\n\napply(isActive());\nonSwitch(on => {\n  masterOn = on;\n  apply(isActive());\n});\nonPrefs(() => apply(isActive()));\n"
+}

@@ -1,0 +1,90 @@
+{
+ "id": "com.alaaya.switcherstyle",
+ "name": "SwitcherStyle",
+ "version": "1.3",
+ "author": "Alaaaya",
+ "description": "Tác giả: Alaaaya — Mười kiểu cho thẻ App Switcher: bo góc, màu nền, viền nhấn, bóng và bố cục (fan, stack…).\n🇬🇧 EN: Ten looks for the App Switcher cards (from the SwitcherStyle pack): card radius, surface colour, accent rim, shadow, and the layout — fan, stack, spread or orbit.\n🇨🇳 ZH: App Switcher 卡片的十种外观：圆角、表面颜色、强调边框、阴影和布局（fan、stack…）。",
+ "section": "Multitasking",
+ "prefs": [
+  {
+   "key": "enabled",
+   "title": "Turn on",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "style",
+   "title": "Style",
+   "kind": "choice",
+   "default": "atelier",
+   "options": [
+    "atelier",
+    "noir",
+    "glass",
+    "folio",
+    "orbit",
+    "bloom",
+    "terminal",
+    "cobalt",
+    "clay",
+    "outline"
+   ]
+  },
+  {
+   "key": "layoutOn",
+   "title": "Switcher layout (fan / stack / spread / orbit)",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "radiusScale",
+   "title": "Corner radius (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 50,
+   "max": 200,
+   "step": 5
+  },
+  {
+   "key": "rotationScale",
+   "title": "Turn / tilt (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 0,
+   "max": 200,
+   "step": 5
+  },
+  {
+   "key": "gapScale",
+   "title": "Card spacing (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 50,
+   "max": 200,
+   "step": 5
+  },
+  {
+   "key": "rim",
+   "title": "Accent rim",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "shadow",
+   "title": "Shadow",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "tintOn",
+   "title": "Style backdrop colour",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "kind": "note",
+   "title": "atelier, noir, glass, folio, orbit, bloom, terminal, cobalt, clay, outline — from the SwitcherStyle preview pack. Layout turns, lifts and spreads the switcher cards; tintOn recolours the switcher backdrop."
+  }
+ ],
+ "script": "// SwitcherStyle 1.3 - ten looks for the App Switcher cards (from the SwitcherStyle preview pack):\n// card radius, corner curve, surface colour, accent rim, shadow and backdrop tint.\n// 1.3: rounds every clipped view of a card (deep, not only the direct subviews), adds more\n// switcher classes, and logs what it actually changed so each of the ten styles shows a\n// different card: radius, rim and shadow.\n\nconst SS_ID = \"alaaya.switcherstyle\";\nconst SS_STYLES = {\n  atelier:  { radius: 22, surface: \"FAF8F3\", accent: \"6A7152\", bg: \"E7E2D8\", rim: 1.5, shadow: 0.30 },\n  noir:     { radius: 16, surface: \"252B28\", accent: \"CEB77F\", bg: \"161918\", rim: 1.0, shadow: 0.45 },\n  glass:    { radius: 28, surface: \"EFFAFFD0\", accent: \"356E80\", bg: \"CCE3EA\", rim: 1.25, shadow: 0.18 },\n  folio:    { radius: 3,  surface: \"FFFCF4\", accent: \"AD482D\", bg: \"ECE9DF\", rim: 2.0, shadow: 0.35 },\n  orbit:    { radius: 32, surface: \"394358\", accent: \"E9BC7B\", bg: \"252C3A\", rim: 1.25, shadow: 0.40 },\n  bloom:    { radius: 42, surface: \"FFF1E8\", accent: \"9D4C67\", bg: \"E9D7D2\", rim: 1.5, shadow: 0.25 },\n  terminal: { radius: 0,  surface: \"1E3027\", accent: \"B0D982\", bg: \"13221D\", rim: 2.0, shadow: 0.0 },\n  cobalt:   { radius: 8,  surface: \"EFEFE7\", accent: \"E3EF85\", bg: \"183DCC\", rim: 2.0, shadow: 0.30 },\n  clay:     { radius: 34, surface: \"EDD5B8\", accent: \"5A4734\", bg: \"B66F50\", rim: 1.0, shadow: 0.35 },\n  outline:  { radius: 14, surface: \"F5F5ED\", accent: \"1A6264\", bg: \"F5F5ED\", rim: 2.5, shadow: 0.0 },\n};\n\nfunction ssOn() {\n  try {\n    let on = pref(\"enabled\");\n    if (on === undefined || on === null) on = true;\n    return !!on;\n  } catch (e) { return false; }\n}\nfunction ssStyle() {\n  try {\n    const id = String(pref(\"style\") || \"atelier\");\n    const key = id.replace(/^ss:/, \"\").trim().toLowerCase();\n    return { id: SS_STYLES[key] ? key : \"atelier\", s: SS_STYLES[key] || SS_STYLES.atelier };\n  } catch (e) { return { id: \"atelier\", s: SS_STYLES.atelier }; }\n}\nfunction ssNum(key, dflt) {\n  try { const v = Number(pref(key)); return Number.isFinite(v) && v > 0 ? v : dflt; } catch (e) { return dflt; }\n}\nfunction ssFlag(key, dflt) {\n  try { const v = pref(key); return v === undefined || v === null ? dflt : !!v; } catch (e) { return dflt; }\n}\n\nfunction ssColor(hex, alpha) {\n  try {\n    const s = String(hex || \"202020\").replace(\"#\", \"\");\n    const r = parseInt(s.substr(0, 2), 16) / 255, g = parseInt(s.substr(2, 2), 16) / 255, b = parseInt(s.substr(4, 2), 16) / 255;\n    const a = s.length >= 8 ? parseInt(s.substr(6, 2), 16) / 255 : (alpha === undefined ? 1 : alpha);\n    return cls(\"UIColor\").colorWithRed_green_blue_alpha_(r, g, b, Number.isFinite(a) ? a : 1);\n  } catch (e) { return null; }\n}\n\n// Card views of the switcher (each one is a UIView).\nconst SS_PAGE_CLASSES = [\n  \"SBAppSwitcherPageView\", \"SBDeckSwitcherPageView\", \"SBAppSwitcherPageContentView\",\n  \"SBFluidSwitcherItemContainer\", \"SBDisplayItemView\", \"SBAppSwitcherSnapshotView\",\n  \"SBAppSwitcherPageBackgroundView\"\n];\nlet ssLastFound = \"\";\n\nfunction ssCards() {\n  const out = [];\n  const counts = [];\n  for (const n of SS_PAGE_CLASSES) {\n    let vs = [];\n    try { vs = views(n) || []; } catch (e) { vs = []; }\n    if (vs.length) counts.push(n + \"=\" + vs.length);\n    for (const v of vs) {\n      let dup = false;\n      try { for (const k of out) if (v.isEqual_(k)) { dup = true; break; } } catch (e) {}\n      if (!dup) out.push(v);\n    }\n  }\n  const line = counts.join(\" \") || \"none\";\n  if (line !== ssLastFound) { ssLastFound = line; log(\"SwitcherStyle: views \" + line); }\n  return out;\n}\n\n// Walk down a card: every view that clips its contents (layer.cornerRadius > 0.5) is the\n// visible card edge in SpringBoard, and is deeper than the direct subview on iOS 27.\nfunction ssClippedDeep(root, radius, depth) {\n  if (depth > 5) return 0;\n  let subs = [];\n  try { subs = root.subviews() || []; } catch (e) { return 0; }\n  let n = 0;\n  for (const s of subs) {\n    let l = null; try { l = s.layer(); } catch (e) { l = null; }\n    if (l) {\n      let cr = 0; try { cr = Number(l.cornerRadius()); } catch (e) { cr = 0; }\n      let masked = false; try { masked = !!l.masksToBounds(); } catch (e) { masked = false; }\n      if (cr > 0.5 || masked) {\n        try { l.setCornerRadius_(radius); l.setMasksToBounds_(true); l.setCornerCurve_(\"continuous\"); n++; } catch (e) {}\n      }\n    }\n    n += ssClippedDeep(s, radius, depth + 1);\n  }\n  return n;\n}\n\nfunction ssStyleCard(card, st, radius, accent, shadow, rim) {\n  let layer = null;\n  try { layer = card.layer(); } catch (e) { layer = null; }\n  if (!layer) return;\n  let clipped = 0;\n  try { if (Math.abs(Number(layer.cornerRadius()) - radius) > 0.01) layer.setCornerRadius_(radius); } catch (e) {}\n  try { layer.setCornerCurve_(\"continuous\"); } catch (e) {}\n  try { layer.setMasksToBounds_(true); } catch (e) {}\n  try { card.setClipsToBounds_(true); } catch (e) {}\n  try { clipped = ssClippedDeep(card, radius, 0); } catch (e) { clipped = 0; }\n  const surface = ssColor(st.surface, 1);\n  if (surface) { try { layer.setBackgroundColor_(surface); } catch (e) {} }\n  if (accent) {\n    try { layer.setBorderColor_(accent); } catch (e) {}\n    try { layer.setBorderWidth_(rim ? st.rim : 0); } catch (e) {}\n  }\n  try {\n    if (shadow) {\n      layer.setShadowColor_(ssColor(\"000000\", 1));\n      layer.setShadowOpacity_(st.shadow);\n      layer.setShadowRadius_(18);\n    } else layer.setShadowOpacity_(0);\n  } catch (e) {}\n  try { log(\"SwitcherStyle: card r=\" + radius + \" clipped=\" + clipped + \" rim=\" + (rim ? st.rim : 0)); } catch (e) {}\n}\n\nfunction ssApply() {\n  try {\n    const on = ssOn();\n    const { s: st } = ssStyle();\n    const radius = Math.round(st.radius * ssNum(\"radiusScale\", 100) / 100);\n    const shadow = ssFlag(\"shadow\", !!st.shadow) && st.shadow > 0;\n    const rim = ssFlag(\"rim\", !!st.rim);\n    const cards = ssCards();\n    if (!cards.length) return;\n    if (!on) {\n      for (const c of cards) {\n        try { c.layer().setBorderWidth_(0); c.layer().setShadowOpacity_(0); } catch (e) {}\n      }\n      return;\n    }\n    for (const c of cards) ssStyleCard(c, st, radius, ssColor(st.accent, 0.85), shadow, rim);\n  } catch (e) { log(\"SwitcherStyle: apply\", e); }\n}\n\n// Tint the switcher's backdrop with the style's bg colour.\nfunction ssBackdrop(st) {\n  try {\n    if (!ssFlag(\"tintOn\", true)) return;\n    const bg = ssColor(st.bg, 1);\n    if (!bg) return;\n    for (const v of views(\"SBFluidSwitcherViewController\")) {\n      try { v.view().setBackgroundColor_(bg); } catch (e) {}\n    }\n  } catch (e) {}\n}\n\nlet ssBusy = false;\nfunction ssRefresh() {\n  if (ssBusy) return;\n  ssBusy = true;\n  try { const { s: st } = ssStyle(); ssApply(); ssBackdrop(st); } catch (e) { log(\"SwitcherStyle: refresh\", e); }\n  ssBusy = false;\n}\n\n// Hook the switcher controller (only viewDidAppear: — layoutSubviews ran too often).\ntry {\n  if (cls(\"SBFluidSwitcherViewController\")) {\n    hook(\"SBFluidSwitcherViewController\", \"viewDidAppear:\", (self, orig, ...a) => {\n      const r = orig(...a);\n      try { if (typeof after === \"function\") after(0.05, ssRefresh); else ssRefresh(); } catch (e) {}\n      return r;\n    });\n    log(\"SwitcherStyle: hooked SBFluidSwitcherViewController viewDidAppear:\");\n  } else { log(\"SwitcherStyle: no class SBFluidSwitcherViewController\"); }\n} catch (e) { log(\"SwitcherStyle: hook\", e); }\n\ntry {\n  every(1.5, ssRefresh);\n  onPrefs(() => { ssRefresh(); });\n  onSwitch(() => { ssRefresh(); });\n} catch (e) { log(\"SwitcherStyle: timers\", e); }\n\nssRefresh();\nlog(\"SwitcherStyle: on v1.3 style=\" + ssStyle().id + \" enabled=\" + ssOn() + \" cards=\" + ssCards().length);\n"
+}

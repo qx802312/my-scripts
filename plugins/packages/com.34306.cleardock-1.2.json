@@ -1,0 +1,29 @@
+{
+ "id": "com.34306.cleardock",
+ "name": "ClearDock",
+ "version": "1.2",
+ "author": "34306",
+ "description": "Tác giả: 34306 — Xoá lớp kính sau dock để icon nằm trực tiếp trên hình nền.\n🇬🇧 EN: Removes the glass behind the dock, so the icons stand on the wallpaper.\n🇨🇳 ZH: 移除 Dock 后面的玻璃，让图标直接位于壁纸上。",
+ "section": "Dock",
+ "prefs": [
+  {
+   "key": "background",
+   "title": "Ẩn nền",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "shadow",
+   "title": "Ẩn bóng (dock nổi)",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "search",
+   "title": "Ẩn chữ tìm kiếm",
+   "kind": "switch",
+   "default": true
+  }
+ ],
+ "script": "// ClearDock - takes the glass off the dock. SpringBoard has its own methods to take the glass off a view and to put it back.\n//   SBFloatingDockPlatterView   the floating dock (iPhone Duo, iPad): the platter carries the glass, its image view is the shadow\n//   SBDockView                  the dock of every other iPhone: its backgroundView carries the glass and also holds the icons,\n//                               so only the glass may go, not the view\n//   SBHSearchPillView           the search pill above the dock: its contentContainerView holds the magnifying glass and the text\nlet on = true;\nconst clear = () => on && !!pref(\"background\");\n\nfunction floatingDocks() {\n  for (const platter of views(\"SBFloatingDockPlatterView\")) {\n    whenGone(platter, \"sbh_applyDockGlass\", 0);         // SpringBoard puts both back by itself if the app goes away\n    if (platter.sbh_hasGlass() === clear()) clear() ? platter.sbh_removeGlass() : platter.sbh_applyDockGlass();\n    for (const part of platter.subviews()) {\n      if (String(part.class()) !== \"UIImageView\") continue;\n      const hidden = on && !!pref(\"shadow\");\n      whenGone(part, \"setHidden:\", 0);\n      if (part.isHidden() !== hidden) part.setHidden_(hidden);\n    }\n  }\n}\nfunction docks() {\n  for (const dock of views(\"SBDockView\")) {\n    const glass = dock.backgroundView();\n    if (!glass) continue;\n    whenGone(glass, \"sbh_applyDockGlass\", 0);\n    if (glass.sbh_hasGlass() === clear()) clear() ? glass.sbh_removeGlass() : dock._applyGlass();\n  }\n}\nfunction searchPills() {\n  const hidden = on && !!pref(\"search\");\n  for (const pill of views(\"SBHSearchPillView\")) {\n    const label = pill.contentContainerView();\n    if (!label) continue;\n    whenGone(label, \"setHidden:\", 0);\n    if (label.isHidden() !== hidden) label.setHidden_(hidden);\n  }\n}\nfunction apply() { floatingDocks(); docks(); searchPills(); }\n\n// SBDockView draws its glass again here: when its content changes, and when it turns light or dark.\nif (cls(\"SBDockView\"))\n  for (const redraw of [\"_applyGlass\", \"_updateBackgroundUserInterfaceStyle\"])\n    hook(\"SBDockView\", redraw, (self, orig) => { if (!clear()) orig(); });\n\napply();\nonPrefs(apply);\nonSwitch(state => { on = state; apply(); });\nevery(5, apply);                                        // a dock that was made later (another display, a rotation)\n"
+}
